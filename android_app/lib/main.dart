@@ -85,18 +85,18 @@ class _ClubHomeState extends State<ClubHome> {
     api.token='';dashboard={};entries=[];coach='';question.clear();tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
-  Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
+  Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
   Widget home(){
     final p=dashboard['profile']??{},w=dashboard['week']??{},next=dashboard['next_workout'];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height:8),const Text('Últimos 7 días'),
-      GridView(gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisExtent:142),shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[
+      LayoutBuilder(builder:(context,constraints)=>Wrap(spacing:8,runSpacing:8,children:[for(final tile in [
         card('FTP','${p['ftp']??'—'} W','Perfil'),
         card('Tiempo','${w['minutes']??0} min','Entrenamiento'),
         card('Distancia','${w['distance_km']??0} km','Registrada'),
         card('Carga TSS','${w['tss_known']??'—'}','${w['tss_coverage']??0}/${w['activities']??0} sesiones'),
-      ]),
+      ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
@@ -120,7 +120,7 @@ class _ClubHomeState extends State<ClubHome> {
     if(ok==true)await run(()async{await api.call(paths[tab],method:'POST',body:body);await load();});
   }
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?'${e['date']} · ${e['minutes']} min · ${e['distance_km']} km\nTSS: ${e['metrics']?['tss']??'No disponible'}':tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
