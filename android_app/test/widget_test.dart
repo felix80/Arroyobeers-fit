@@ -23,7 +23,8 @@ void main(){
   await tester.pumpAndSettle();
   expect(find.text('Rendimiento'),findsOneWidget);
   expect(find.text('30 días'),findsOneWidget);
-  await tester.tap(find.text('90 días'));
+  expect(find.text('90 días').hitTestable(),findsOneWidget);
+  await tester.tap(find.text('90 días').hitTestable());
   await tester.pumpAndSettle();
   expect(find.text('Últimos 90 días'),findsOneWidget);
   await tester.tap(find.text('Actividad'));

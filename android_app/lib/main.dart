@@ -212,7 +212,7 @@ class _ClubHomeState extends State<ClubHome> {
   @override Widget build(BuildContext context){
     final logged=demo||api.token.isNotEmpty;
     return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
-      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
