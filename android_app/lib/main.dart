@@ -91,7 +91,7 @@ class _ClubHomeState extends State<ClubHome> {
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height:8),const Text('Últimos 7 días'),
-      GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisExtent:142,children:[
+      GridView(gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisExtent:142),shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[
         card('FTP','${p['ftp']??'—'} W','Perfil'),
         card('Tiempo','${w['minutes']??0} min','Entrenamiento'),
         card('Distancia','${w['distance_km']??0} km','Registrada'),
