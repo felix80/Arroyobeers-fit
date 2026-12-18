@@ -262,7 +262,7 @@ class _ClubHomeState extends State<ClubHome> {
       decoration:InputDecoration(labelText:'Consulta',hintText:coachQuestions[coachTask],border:const OutlineInputBorder())),
     const SizedBox(height:8),
     TextField(controller:feedback,minLines:2,maxLines:4,maxLength:1000,onChanged:(_)=>setState(()=>coach=''),
-      decoration:const InputDecoration(labelText:'Sensaciones y disponibilidad (opcional)',hintText:'Cómo te has encontrado, cambios de horario, recuperación…',border:OutlineInputBorder())),
+      decoration:const InputDecoration(labelText:'Sensaciones y datos del ciclista (opcional)',hintText:'Disponibilidad, RPE, sensores y FC máxima o umbral si los conoces…',border:OutlineInputBorder())),
     FilledButton.icon(onPressed:busy?null:prepareCoach,icon:const Icon(Icons.insights),label:const Text('Preparar contexto')),
     if(coach.isNotEmpty)...[
       const SizedBox(height:16),

@@ -142,3 +142,11 @@ El piloto no automatiza ChatGPT, no utiliza una API de pago ni solicita contrase
 Las referencias E1–E3 son resúmenes propios de dos revisiones de ciclismo y un artículo de aplicación práctica. No se entrena un nuevo modelo ni se afirma acceso a textos completos; el informe aporta contexto revisado. La prueba en Raspberry puede hacerse sin exponer el servidor: `python manage.py coach_report felix --summary` o, si quieres revisar el informe completo localmente, `python manage.py coach_report felix --task week`. Los datos personales no se comparten por defecto. Para descargas antiguas largas se puede añadir `--progress` al comando de sincronización Garmin.
 
 No hay migraciones nuevas. Mantén la cuenta personal protegida con HTTPS antes de conectarte desde Android, y conserva la configuración y el temporizador de v0.4.0.
+
+## v0.6.0 — Biblioteca científica para entrenamiento por pulso
+
+Cuatro fichas nuevas, E4–E7, sobre frecuencia cardíaca en ciclismo, deriva cardíaca y ambiente, prescripción individual de intensidad, diferencias entre pulso/potencia/RPE y métodos de carga interna (TRIMP). El informe especifica la cobertura de pulso y potencia en los últimos 30 días, sin inferir que el ciclista dispone actualmente de un sensor concreto.
+
+El entrenador debe adaptar las sesiones a pulso, duración y RPE cuando se entrena sin potenciómetro. Las pulsaciones objetivo se basan en umbrales o zonas confirmados por el ciclista; sin estos datos se solicita aclaración y se usa esfuerzo cualitativo. El campo de sensaciones permite comunicar zonas, FC máxima o de umbral conocidas y qué sensores hay disponibles. Las referencias enlazan a artículos originales y contienen resúmenes propios de los abstracts.
+
+Esta actualización no introduce cálculo de zonas de FC ni TRIMP: las actividades actuales solo contienen FC media, que no permite reconstruir la distribución temporal del pulso. No debe inferirse TSS ni CTL/ATL/TSB a partir de FC media. El cálculo de carga por pulso con muestras individuales y calibración histórica queda para una fase posterior, con unidades y coberturas separadas.

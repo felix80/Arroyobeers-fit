@@ -35,13 +35,30 @@ class CoachTests(TestCase):
         self.assertEqual(len(d["context"]["recent_activities"]),1)
         self.assertEqual(d["context"]["planned_sessions"],[])
         self.assertEqual(d["context"]["joined_events"][0]["distance_km"],70)
-        self.assertEqual(len(d["context"]["evidence"]),3)
+        self.assertEqual(len(d["context"]["evidence"]),7)
         text=d["prompt"]
         for private in ["123456789","GPS sensitive title","OTHERUSER","Secret race name","test_a","test_b"]:
             self.assertNotIn(private,text)
         self.assertIn("Jueves descanso",text)
         self.assertIn("Buena disponibilidad",text)
         self.assertIn("https://pubmed.ncbi.nlm.nih.gov/36640771/",text)
+    def test_heart_rate_only_context(self):
+        Activity.objects.create(user=self.a,title="HR-only",date=self.today,minutes=60,avg_hr=145)
+        Activity.objects.create(user=self.a,title="Power-only",date=self.today,minutes=35,normalized_power=200)
+        Activity.objects.create(user=self.b,title="private",date=self.today,minutes=100,avg_hr=160)
+        response=self.client.post(self.context,{"task":"week","question":"Entreno sin potenciómetro"},format="json")
+        self.assertEqual(response.status_code,200)
+        d=response.json()
+        coverage=d["context"]["intensity_data_coverage"]
+        self.assertEqual(coverage["sessions"],2)
+        self.assertEqual(coverage["sessions_with_avg_hr"],1)
+        self.assertEqual(coverage["sessions_hr_without_power"],1)
+        self.assertEqual(coverage["sessions_with_power"],1)
+        self.assertIsNone(d["context"]["week"]["tss_known"])
+        self.assertIsNone(d["context"]["performance"]["latest_load"]["ctl"])
+        self.assertIn("no conviertas TRIMP a TSS",d["prompt"])
+        self.assertIn("https://pubmed.ncbi.nlm.nih.gov/28095061/",d["prompt"])
+
     def test_invalid_queries(self):
         for body in [{"question":"x","task":"unknown"},{"question":"x","task":[]},{"question":"x","feedback":"x"*1001},{"question":""}]:
             self.assertEqual(self.client.post(self.context,body,format="json").status_code,400)
