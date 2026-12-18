@@ -127,7 +127,7 @@ def unpack_fit(raw):
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
         raise GarminError("Archivo Garmin incompatible o corrupto.") from None
 
-def sync(client,user,days=14,max_pages=25,backfill_power=False):
+def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
     """Repeat an overlapping window; existing ids and identical FITs are deduplicated."""
     if not 1<=days<=365 or not 1<=max_pages<=50:
         raise GarminError("Intervalo o límite de páginas incorrecto.")
@@ -143,6 +143,8 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False):
         if not entries:
             return result
         for entry in entries:
+            if progress is not None:
+                progress(f"Garmin: procesadas {len(seen)} actividades; importadas {result['imported']}; existentes {result['existing']}.")
             identity=activity_id(entry.get("activityId"))
             if identity in seen:
                 raise GarminError("Paginación Garmin repetida; sincronización parcial.")

@@ -41,6 +41,12 @@ void main(){
   await tester.tap(find.text('Entrenador'));
   await tester.pumpAndSettle();
   expect(find.text('Preparar contexto'),findsOneWidget);
+  await tester.ensureVisible(find.text('Preparar contexto'));
+  await tester.tap(find.text('Preparar contexto'));
+  await tester.pumpAndSettle();
+  expect(find.text('Informe preparado'),findsOneWidget);
+  expect(find.text('Copiar informe'),findsOneWidget);
+  expect(find.text('Abrir ChatGPT'),findsOneWidget);
   await tester.tap(find.byTooltip('Cerrar sesión'));
   await tester.pumpAndSettle();
   expect(find.text('Entrar'),findsOneWidget);

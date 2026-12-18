@@ -1,0 +1,86 @@
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+from training.models import Activity,FTPRecord,Workout,Event,Profile
+
+class CoachTests(TestCase):
+    def setUp(self):
+        self.a=get_user_model().objects.create_user("test_a")
+        self.b=get_user_model().objects.create_user("test_b")
+        self.client=APIClient()
+        self.client.force_authenticate(self.a)
+        self.today=timezone.localdate()
+        self.context="/api/coach-context/"
+        self.plan="/api/coach-plan/"
+    def session(self,**kwargs):
+        return {"date":(self.today+timedelta(days=1)).isoformat(),"title":"Rodillo de ejemplo","minutes":45,"description":"Propuesta de prueba, no una recomendación.",**kwargs}
+    def send(self,sessions,confirm=False):
+        return self.client.post(self.plan,{"plan":{"sessions":sessions},"confirm":confirm},format="json")
+    def test_context_isolated_and_minimized(self):
+        Profile.objects.create(user=self.a,ftp=230,availability="Jueves descanso")
+        FTPRecord.objects.create(user=self.a,date=self.today,watts=215)
+        Activity.objects.create(user=self.a,title="GPS sensitive title",date=self.today,minutes=60,normalized_power=215,garmin_activity_id="123456789",source="garmin")
+        Activity.objects.create(user=self.b,title="OTHERUSER",date=self.today,minutes=999,normalized_power=500,ftp_at_activity=500)
+        e=Event.objects.create(date=self.today+timedelta(days=5),title="Secret race name",distance_km=70)
+        e.participants.add(self.a)
+        Event.objects.create(date=self.today+timedelta(days=2),title="Not joined",distance_km=999)
+        Workout.objects.create(user=self.b,date=self.today,minutes=200,title="OTHER")
+        response=self.client.post(self.context,{"task":"week","question":"Semana","feedback":"Buena disponibilidad"},format="json")
+        self.assertEqual(response.status_code,200)
+        d=response.json()
+        self.assertEqual(d["context"]["profile_ftp_confirmed"],215)
+        self.assertEqual(d["context"]["week"]["tss_known"],100)
+        self.assertEqual(len(d["context"]["recent_activities"]),1)
+        self.assertEqual(d["context"]["planned_sessions"],[])
+        self.assertEqual(d["context"]["joined_events"][0]["distance_km"],70)
+        self.assertEqual(len(d["context"]["evidence"]),3)
+        text=d["prompt"]
+        for private in ["123456789","GPS sensitive title","OTHERUSER","Secret race name","test_a","test_b"]:
+            self.assertNotIn(private,text)
+        self.assertIn("Jueves descanso",text)
+        self.assertIn("Buena disponibilidad",text)
+        self.assertIn("https://pubmed.ncbi.nlm.nih.gov/36640771/",text)
+    def test_invalid_queries(self):
+        for body in [{"question":"x","task":"unknown"},{"question":"x","task":[]},{"question":"x","feedback":"x"*1001},{"question":""}]:
+            self.assertEqual(self.client.post(self.context,body,format="json").status_code,400)
+    def test_preview_explicit_confirm_and_idempotence(self):
+        rows=[self.session(),self.session(date=(self.today+timedelta(days=3)).isoformat())]
+        res=self.send(rows)
+        self.assertEqual(res.status_code,200)
+        self.assertEqual(res.json()["minutes"],90)
+        self.assertEqual(Workout.objects.count(),0)
+        res=self.send(rows,True)
+        self.assertEqual(res.json(),{"created":2,"existing":0})
+        self.assertEqual(Workout.objects.filter(user=self.a).count(),2)
+        self.assertEqual(self.send(rows,True).json(),{"created":0,"existing":2})
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.send(rows,True).json(),{"created":2,"existing":0})
+        self.assertEqual(Workout.objects.filter(user=self.b).count(),2)
+    def test_conflict_blocks_entire_import(self):
+        w=Workout.objects.create(user=self.a,date=self.today+timedelta(days=1),title="Existing",minutes=40)
+        rows=[self.session(),self.session(date=(self.today+timedelta(days=3)).isoformat())]
+        self.assertTrue(self.send(rows).json()["has_conflicts"])
+        self.assertEqual(self.send(rows,True).status_code,400)
+        self.assertEqual(Workout.objects.count(),1)
+        w.refresh_from_db()
+        self.assertEqual(w.title,"Existing")
+    def test_validation(self):
+        invalid=[
+            [],[self.session(minutes=0)],[self.session(minutes=True)],[self.session(minutes=361)],
+            [self.session(date=(self.today-timedelta(days=1)).isoformat())],
+            [self.session(date=(self.today+timedelta(days=14)).isoformat())],
+            [self.session(),self.session()],
+            [self.session(),self.session(date=(self.today+timedelta(days=9)).isoformat())],
+            [self.session(user=self.b.pk)],[self.session(completed=True)],
+            [self.session(description="")],[self.session(title="a"*151)]
+        ]
+        for rows in invalid:
+            self.assertEqual(self.send(rows,True).status_code,400,rows)
+        self.assertEqual(self.client.post(self.plan,{"plan":{"sessions":[self.session()]},"confirm":"true"},format="json").status_code,400)
+        self.assertEqual(Workout.objects.count(),0)
+    def test_requires_authentication(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.send([self.session()],True).status_code,401)
+        self.assertEqual(self.client.post(self.context,{"question":"x"},format="json").status_code,401)

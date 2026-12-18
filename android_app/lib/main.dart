@@ -47,7 +47,10 @@ class _ClubHomeState extends State<ClubHome> {
   final api=Api();
   final server=TextEditingController(text:kDebugMode ? 'http://10.0.2.2:8000' : 'https://');
   final username=TextEditingController(), password=TextEditingController();
-  final question=TextEditingController();
+  final question=TextEditingController(),feedback=TextEditingController(),planJson=TextEditingController();
+  String coachTask='review';
+  Map<String,dynamic>? planPreview;
+  Map<String,dynamic>? pendingPlan;
   bool busy=false;
   bool demo=false;
   String? error;
@@ -60,7 +63,7 @@ class _ClubHomeState extends State<ClubHome> {
   Map<String,dynamic> performanceData={};
   final names=['Inicio','Actividad','Plan','Entrenador','Club'];
   final paths=['','activities/','workouts/','','events/'];
-  @override void dispose(){for(final c in [server,username,password,question]){c.dispose();}super.dispose();}
+  @override void dispose(){for(final c in [server,username,password,question,feedback,planJson]){c.dispose();}super.dispose();}
   Future<void> run(Future<void> Function() task) async {
     if(busy)return;
     setState((){busy=true;error=null;});
@@ -89,7 +92,7 @@ class _ClubHomeState extends State<ClubHome> {
     }
   }
   void enterDemo(){
-    setState((){demo=true;tab=0;error=null;question.clear();coach='';loadDemo();});
+    setState((){demo=true;tab=0;error=null;question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';coach='';loadDemo();});
   }
   Future<void> load()async{
     if(demo){loadDemo();return;}
@@ -99,7 +102,7 @@ class _ClubHomeState extends State<ClubHome> {
   Future<void> logout()=>run(()async{
     if(!demo) await api.call('logout/',method:'POST');
     demo=false;showingPerformance=false;performanceData={};
-    api.token='';dashboard={};entries=[];coach='';question.clear();tab=0;
+    api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
   Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
@@ -137,7 +140,7 @@ class _ClubHomeState extends State<ClubHome> {
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
-      const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor. ChatGPT: pendiente.':'Garmin y ChatGPT: sin datos conectados todavía. No introduzcas credenciales externas.')
+      const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor. ChatGPT: consulta voluntaria desde Entrenador.':'Garmin: sin datos conectados. Entrenador: consulta con tu cuenta de ChatGPT.')
     ]);
   }
   Future<void> editProfile()async{
@@ -202,12 +205,96 @@ class _ClubHomeState extends State<ClubHome> {
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
+  final coachQuestions=const {
+    'review':'Analiza mi evolución de las últimas semanas y propón prioridades.',
+    'week':'Propón el entrenamiento de mi próxima semana respetando mi disponibilidad.',
+    'event':'Ayúdame a preparar mis próximas competiciones.',
+    'question':'',
+  };
+  Future<void> prepareCoach()=>run(()async{
+    final q=question.text.trim().isEmpty?coachQuestions[coachTask]!:question.text.trim();
+    if(q.isEmpty)throw Exception('Escribe una consulta para el entrenador.');
+    final r=demo?null:await api.call('coach-context/',method:'POST',body:{'task':coachTask,'question':q,'feedback':feedback.text.trim()});
+    coach=demo?'Contexto de ejemplo sin datos reales.\nConsulta: $q\nNo se han consultado Garmin ni ChatGPT.':r['prompt'] as String;
+  });
+  Future<void> copyCoach()async{
+    await Clipboard.setData(ClipboardData(text:coach));
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Informe copiado. Pégalo en tu conversación de ChatGPT.')));
+  }
+  Future<void> openChatGPT()=>run(()async{
+    await const MethodChannel('arroyobeers/external').invokeMethod('openChatGPT');
+  });
+  Future<void> previewCoachPlan()=>run(()async{
+    planPreview=null;pendingPlan=null;
+    var text=planJson.text.trim();
+    if(text.startsWith('```json')&&text.endsWith('```'))text=text.substring(7,text.length-3).trim();
+    if(text.length>35000)throw Exception('El texto JSON es demasiado largo.');
+    final decoded=jsonDecode(text);
+    if(decoded is! Map<String,dynamic>)throw Exception('Pega solo el objeto JSON de sesiones.');
+    final result=await api.call('coach-plan/',method:'POST',body:{'plan':decoded,'confirm':false});
+    pendingPlan=decoded;
+    planPreview=Map<String,dynamic>.from(result);
+  });
+  Future<void> acceptCoachPlan()async{
+    if(pendingPlan==null||planPreview?['has_conflicts']!=false)return;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Añadir sesiones al calendario'),
+      content:const Text('Confirma que has revisado las fechas, duración, intensidad y recuperación. Esta propuesta procede de una IA y puede contener errores. No se sustituirán sesiones existentes.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))]));
+    if(ok!=true||!mounted)return;
+    await run(()async{
+      final r=await api.call('coach-plan/',method:'POST',body:{'plan':pendingPlan,'confirm':true});
+      planJson.clear();pendingPlan=null;planPreview=null;
+      tab=2;entries=[];await load();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Añadidas: ${r['created']}. Ya existentes: ${r['existing']}.')));
+    });
+  }
   Widget coachPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),
-    const Text('Versión experimental: prepara un contexto con tus datos. No llama todavía a ChatGPT ni genera consejos automáticos.'),
-    const SizedBox(height:12),field(question,'Pregunta para el entrenador'),const SizedBox(height:12),
-    FilledButton(onPressed:busy?null:()=>run(()async{final r=demo?{'mode':'demo','question':question.text,'notice':'Datos ficticios; no se ha consultado ninguna IA.'}:await api.call('coach-context/',method:'POST',body:{'question':question.text});coach=const JsonEncoder.withIndent('  ').convert(r);}),child:const Text('Preparar contexto')),
-    if(coach.isNotEmpty)...[const SizedBox(height:16),Text(demo?'Contexto de ejemplo sin datos reales.':'Contiene datos deportivos personales. Revisa antes de compartir.'),OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:coach)),icon:const Icon(Icons.copy),label:const Text('Copiar contexto')),SelectableText(coach)]
+    Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),
+    const SizedBox(height:8),
+    const Text('Usa tu propia cuenta de ChatGPT. Prepara un informe con tus datos, revísalo y pégalo en tu conversación. No se envía nada automáticamente.'),
+    const SizedBox(height:16),
+    DropdownButtonFormField<String>(initialValue:coachTask,decoration:const InputDecoration(labelText:'Objetivo de la consulta',border:OutlineInputBorder()),
+      items:const [DropdownMenuItem(value:'review',child:Text('Analizar mi rendimiento')),DropdownMenuItem(value:'week',child:Text('Planificar la semana')),DropdownMenuItem(value:'event',child:Text('Preparar competiciones')),DropdownMenuItem(value:'question',child:Text('Consulta libre'))],
+      onChanged:busy?null:(v)=>setState((){coachTask=v!;question.clear();coach='';})),
+    const SizedBox(height:12),
+    TextField(controller:question,minLines:2,maxLines:4,maxLength:2000,onChanged:(_)=>setState(()=>coach=''),
+      decoration:InputDecoration(labelText:'Consulta',hintText:coachQuestions[coachTask],border:const OutlineInputBorder())),
+    const SizedBox(height:8),
+    TextField(controller:feedback,minLines:2,maxLines:4,maxLength:1000,onChanged:(_)=>setState(()=>coach=''),
+      decoration:const InputDecoration(labelText:'Sensaciones y disponibilidad (opcional)',hintText:'Cómo te has encontrado, cambios de horario, recuperación…',border:OutlineInputBorder())),
+    FilledButton.icon(onPressed:busy?null:prepareCoach,icon:const Icon(Icons.insights),label:const Text('Preparar contexto')),
+    if(coach.isNotEmpty)...[
+      const SizedBox(height:16),
+      Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Informe preparado',style:Theme.of(context).textTheme.titleLarge),
+        Text(demo?'Contexto de ejemplo sin datos reales.':'Incluye datos deportivos y las anotaciones de tu perfil. Revísalo antes de copiar y compartir.'),
+        ExpansionTile(title:const Text('Revisar informe completo'),children:[SelectableText(coach)]),
+        Wrap(spacing:8,runSpacing:8,children:[
+          FilledButton.icon(onPressed:busy?null:copyCoach,icon:const Icon(Icons.copy),label:const Text('Copiar informe')),
+          OutlinedButton.icon(onPressed:busy?null:openChatGPT,icon:const Icon(Icons.open_in_new),label:const Text('Abrir ChatGPT')),
+        ]),
+        const SizedBox(height:8),
+        const Text('Pega el informe en tu chat personal y envíalo cuando estés conforme. La respuesta se recibe allí.'),
+      ]))),
+    ],
+    const SizedBox(height:16),
+    Text('Importar una semana propuesta',style:Theme.of(context).textTheme.titleLarge),
+    const Text('Si ChatGPT genera un bloque JSON de sesiones, pégalo aquí. Revisa las sesiones antes de añadirlas a Plan.'),
+    if(demo)const Text('En modo demostración no se modifica el calendario.'),
+    if(!demo)...[
+      const SizedBox(height:12),
+      TextField(controller:planJson,minLines:3,maxLines:8,maxLength:35000,onChanged:(_)=>setState((){pendingPlan=null;planPreview=null;}),
+        decoration:const InputDecoration(labelText:'JSON de sesiones',border:OutlineInputBorder())),
+      OutlinedButton.icon(onPressed:busy?null:previewCoachPlan,icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisar sesiones')),
+      if(planPreview!=null)...[
+        Text('Duración total: ${planPreview!['minutes']} min'),
+        for(final row in planPreview!['sessions']) Card(child:ListTile(
+          title:Text(row['title']),
+          subtitle:Text('${row['date']} · ${row['minutes']} min\n${row['description']}\n${row['status']=='conflict'?'Conflicto: sesión existente':row['status']=='existing'?'Ya incluida':'Nueva sesión'}'))),
+        FilledButton(onPressed:busy||planPreview!['has_conflicts']==true?null:acceptCoachPlan,child:const Text('Añadir al calendario')),
+      ],
+    ],
   ]);
   @override Widget build(BuildContext context){
     final logged=demo||api.token.isNotEmpty;

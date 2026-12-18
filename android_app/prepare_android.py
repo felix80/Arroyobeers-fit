@@ -21,3 +21,32 @@ def update(path,debug=False):
     tree.write(path,encoding="utf-8",xml_declaration=True)
 update(root/"android/app/src/main/AndroidManifest.xml")
 update(root/"android/app/src/debug/AndroidManifest.xml",True)
+
+# Open only the official ChatGPT page. No tokens, personal data or prompt in the URL.
+activity=root/"android/app/src/main/kotlin/org/ciclismoia/ciclismo_ia/MainActivity.kt"
+activity.write_text("""package org.ciclismoia.ciclismo_ia
+
+import android.content.Intent
+import android.net.Uri
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arroyobeers/external").setMethodCallHandler { call, result ->
+            if (call.method != "openChatGPT") {
+                result.notImplemented()
+            } else {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/")))
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("NO_BROWSER", "Abre ChatGPT manualmente.", null)
+                }
+            }
+        }
+    }
+}
+""",encoding="utf-8")
