@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'performance.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,6 +55,9 @@ class _ClubHomeState extends State<ClubHome> {
   Map<String,dynamic> dashboard={};
   List<dynamic> entries=[];
   String coach='';
+  bool showingPerformance=false;
+  int performanceDays=30;
+  Map<String,dynamic> performanceData={};
   final names=['Inicio','Actividad','Plan','Entrenador','Club'];
   final paths=['','activities/','workouts/','','events/'];
   @override void dispose(){for(final c in [server,username,password,question]){c.dispose();}super.dispose();}
@@ -66,6 +70,7 @@ class _ClubHomeState extends State<ClubHome> {
   Future<void> login() =>run(()async{
     final uri=Uri.tryParse(server.text.trim());
     if(uri==null||uri.host.isEmpty||!(uri.scheme=='https'||(kDebugMode&&uri.scheme=='http'))||uri.userInfo.isNotEmpty||uri.hasQuery||uri.hasFragment)throw Exception('Introduce una URL HTTPS válida (HTTP solo en desarrollo).');
+    if(uri.scheme=='http'&&username.text.trim()!='demo')throw Exception('Las cuentas personales requieren HTTPS.');
     api.base=uri.toString().replaceFirst(RegExp(r'/+$'),'');
     final response=await api.call('login/',method:'POST',body:{'username':username.text.trim(),'password':password.text});
     api.token=response['token'];password.clear();
@@ -93,12 +98,31 @@ class _ClubHomeState extends State<ClubHome> {
   }
   Future<void> logout()=>run(()async{
     if(!demo) await api.call('logout/',method:'POST');
-    demo=false;
+    demo=false;showingPerformance=false;performanceData={};
     api.token='';dashboard={};entries=[];coach='';question.clear();tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
   Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
+  Future<void> openPerformance(int days)=>run(()async{
+    performanceData=demo?<String,dynamic>{}:Map<String,dynamic>.from(await api.call('performance/?days=$days'));
+    performanceDays=days;showingPerformance=true;
+  });
+  Future<void> registerFtp()async{
+    final date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10));
+    final watts=TextEditingController();
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('FTP histórico'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[field(date,'Vigente desde AAAA-MM-DD'),const SizedBox(height:12),field(watts,'FTP en W'),const Text('Se aplicará desde esa fecha hasta el próximo FTP registrado. El FTP específico de una actividad tiene prioridad.')])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
+    final body={'date':date.text,'watts':int.tryParse(watts.text)};
+    date.dispose();watts.dispose();
+    if(confirmed==true) await run(()async{
+      await api.call('ftp-history/',method:'POST',body:body);
+      performanceData=Map<String,dynamic>.from(await api.call('performance/?days=$performanceDays'));
+    });
+  }
   Widget home(){
+    if(showingPerformance)return PerformancePanel(data:performanceData,days:performanceDays,onPeriod:busy?null:openPerformance,onFtp:busy||demo?null:registerFtp,onBack:()=>setState(()=>showingPerformance=false));
     final p=dashboard['profile']??{},w=dashboard['week']??{},next=dashboard['next_workout'];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
@@ -109,6 +133,7 @@ class _ClubHomeState extends State<ClubHome> {
         card('Distancia','${w['distance_km']??0} km','Registrada'),
         card('Carga TSS','${w['tss_known']??'—'}','${w['tss_coverage']??0}/${w['activities']??0} sesiones'),
       ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
+      const SizedBox(height:12),FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
@@ -163,6 +188,8 @@ class _ClubHomeState extends State<ClubHome> {
       if(e['avg_hr']!=null) 'FC: ${e['avg_hr']} ppm',
       if(e['avg_cadence']!=null) 'Cadencia: ${e['avg_cadence']} rpm',
       if(e['elevation_m']!=null) 'Desnivel: ${e['elevation_m']} m',
+      if(e['effective_ftp']!=null) 'FTP histórico: ${e['effective_ftp']} W',
+      if(e['metrics']?['if']!=null) 'IF: ${e['metrics']['if']}',
       'TSS: ${e['metrics']?['tss']??'No disponible'}',
     ];
     details.addAll(metrics);
@@ -192,7 +219,7 @@ class _ClubHomeState extends State<ClubHome> {
         if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))]
         else if(tab==0)home() else if(tab==3)coachPage() else feed()
       ])),
-      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;entries=[];await load();}),destinations:const [
+      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;entries=[];await load();}),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.chat_bubble_outline),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);
   }
 }

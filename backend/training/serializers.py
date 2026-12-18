@@ -1,6 +1,6 @@
 from rest_framework import serializers
-from .models import Profile, Activity, Workout, Event, Reference
-from .metrics import activity_metrics
+from .models import Profile, Activity, Workout, Event, Reference, FTPRecord
+from .metrics import activity_metrics, effective_ftp
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -9,9 +9,11 @@ class ProfileSerializer(serializers.ModelSerializer):
 
 class ActivitySerializer(serializers.ModelSerializer):
     metrics=serializers.SerializerMethodField()
+    effective_ftp=serializers.SerializerMethodField()
+    def get_effective_ftp(self,obj): return effective_ftp(obj)
     class Meta:
         model=Activity
-        fields=["id","title","date","minutes","distance_km","elevation_m","normalized_power","ftp_at_activity","avg_hr","avg_power","avg_cadence","duration_seconds","started_at","source","metrics"]
+        fields=["id","title","date","minutes","distance_km","elevation_m","normalized_power","ftp_at_activity","avg_hr","avg_power","avg_cadence","duration_seconds","started_at","source","metrics","effective_ftp"]
         read_only_fields=["source","duration_seconds","started_at"]
     def validate(self,attrs):
         if self.instance and self.instance.source in ("fit","garmin"):
@@ -39,3 +41,13 @@ class ReferenceSerializer(serializers.ModelSerializer):
     class Meta:
         model=Reference
         fields=["id","title","url","tags","summary"]
+
+class FTPRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=FTPRecord
+        fields=["date","watts"]
+    def validate_date(self,value):
+        from django.utils import timezone
+        if value > timezone.localdate():
+            raise serializers.ValidationError("La fecha no puede ser futura.")
+        return value

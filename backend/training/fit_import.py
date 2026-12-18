@@ -6,6 +6,7 @@ import math
 import struct
 import fitdecode
 from django.utils import timezone
+from .power import PowerAccumulator
 
 MAX_FIT_BYTES = 10 * 1024 * 1024
 
@@ -26,6 +27,7 @@ def decode_activity(raw):
     session = None
     file_type = None
     headers = 0
+    power = PowerAccumulator()
     try:
         with fitdecode.FitReader(BytesIO(raw), check_crc=fitdecode.CrcCheck.RAISE,
                                  error_handling=fitdecode.ErrorHandling.RAISE) as reader:
@@ -36,7 +38,11 @@ def decode_activity(raw):
                         raise FitImportError("Solo se admite un archivo FIT individual.")
                 if not isinstance(frame, fitdecode.FitDataMessage):
                     continue
-                if frame.name == "file_id":
+                if frame.name == "record":
+                    power.add(frame.get_value("timestamp", fallback=None), frame.get_value("power", fallback=None))
+                elif frame.name == "event" and frame.get_value("event", fallback=None) == "timer":
+                    power.timer(frame.get_value("event_type", fallback=None))
+                elif frame.name == "file_id":
                     file_type = frame.get_value("type", fallback=None)
                 if frame.name == "session":
                     if session is not None:
@@ -71,4 +77,5 @@ def decode_activity(raw):
         "avg_cadence":number(session,"avg_cadence",250,integer=True),
         "file_digest":sha256(raw).hexdigest(),
         "source":"fit",
+        "power_summary":power.summary(),
     }

@@ -7,4 +7,4 @@ router.register("activities",views.Activities,basename="activity")
 router.register("workouts",views.Workouts,basename="workout")
 router.register("events",views.Events,basename="event")
 router.register("references",views.References,basename="reference")
-urlpatterns=[path("",views.home),path("admin/",admin.site.urls),path("api/login/",views.Login.as_view()),path("api/logout/",views.logout),path("api/profile/",views.profile),path("api/dashboard/",views.dashboard),path("api/coach-context/",views.coach_context),path("api/",include(router.urls))]
+urlpatterns=[path("",views.home),path("admin/",admin.site.urls),path("api/login/",views.Login.as_view()),path("api/logout/",views.logout),path("api/profile/",views.profile),path("api/dashboard/",views.dashboard),path("api/performance/",views.performance_dashboard),path("api/ftp-history/",views.ftp_history),path("api/coach-context/",views.coach_context),path("api/",include(router.urls))]

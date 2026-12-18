@@ -18,6 +18,14 @@ void main(){
   await tester.pumpAndSettle();
   expect(find.textContaining('MODO DEMO'),findsOneWidget);
   expect(find.text('Hola, Ciclista demo'),findsOneWidget);
+  await tester.ensureVisible(find.text('Ver rendimiento'));
+  await tester.tap(find.text('Ver rendimiento'));
+  await tester.pumpAndSettle();
+  expect(find.text('Rendimiento'),findsOneWidget);
+  expect(find.text('30 días'),findsOneWidget);
+  await tester.tap(find.text('90 días'));
+  await tester.pumpAndSettle();
+  expect(find.text('Últimos 90 días'),findsOneWidget);
   await tester.tap(find.text('Actividad'));
   await tester.pumpAndSettle();
   expect(find.text('Salida de demostración'),findsOneWidget);
