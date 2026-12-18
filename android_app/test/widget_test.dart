@@ -40,10 +40,12 @@ void main(){
   expect(find.text('Salida de club (ejemplo)'),findsOneWidget);
   await tester.tap(find.text('Entrenador'));
   await tester.pumpAndSettle();
+  expect(tester.takeException(),isNull);
   expect(find.text('Preparar contexto'),findsOneWidget);
   await tester.ensureVisible(find.text('Preparar contexto'));
   await tester.tap(find.text('Preparar contexto'));
   await tester.pumpAndSettle();
+  expect(tester.takeException(),isNull);
   expect(find.text('Informe preparado'),findsOneWidget);
   expect(find.text('Copiar informe'),findsOneWidget);
   expect(find.text('Abrir ChatGPT'),findsOneWidget);
