@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'performance.dart';
+import 'demo_performance.dart';
 import 'athlete.dart';
 import 'calendar.dart';
 import 'steps.dart';
@@ -123,7 +124,7 @@ class _ClubHomeState extends State<ClubHome> {
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
   Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
   Future<void> openPerformance(int days)=>run(()async{
-    performanceData=demo?<String,dynamic>{}:Map<String,dynamic>.from(await api.call('performance/?days=$days'));
+    performanceData=demo?demoPerformance(days):Map<String,dynamic>.from(await api.call('performance/?days=$days'));
     performanceDays=days;showingPerformance=true;
   });
   Future<void> registerFtp()async{

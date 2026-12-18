@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'advanced_performance.dart';
 
 String display(dynamic value) => value == null ? '—' : value.toString();
 
@@ -36,7 +37,8 @@ class PerformancePanel extends StatelessWidget {
     final zones=List<Map>.from(data['zones']??[]);
     final history=List<Map>.from(data['ftp_history']??[]);
     final records=List<Map>.from(data['activities']??[]);
-    final curve=List<Map>.from(data['power_curve']??[]);
+    final advanced=Map.from(data['advanced']??{});
+    final curve=List<Map>.from(advanced['curve']??data['power_curve']??[]);
     final calendar=List<Map>.from(data['calendar']??[]);
     final classified=(data['classified_samples']??0) as num;
     final colors=Theme.of(context).colorScheme;
@@ -49,14 +51,15 @@ class PerformancePanel extends StatelessWidget {
       TextButton.icon(onPressed:onBack,icon:const Icon(Icons.arrow_back),label:const Text('Inicio')),
       Text('Rendimiento',style:Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height:12),
-      SegmentedButton<int>(segments:const [ButtonSegment(value:30,label:Text('30 días')),ButtonSegment(value:90,label:Text('90 días'))],
+      SegmentedButton<int>(segments:const [ButtonSegment(value:30,label:Text('30 días')),ButtonSegment(value:90,label:Text('90 días')),ButtonSegment(value:365,label:Text('365 días'))],
         selected:{days},onSelectionChanged:onPeriod==null?null:(s)=>onPeriod!(s.first)),
       const SizedBox(height:12),
       section('Volumen de entrenamiento',[
         summary('Últimos 7 días',data['week']??{}),
         summary('Últimos 30 días',data['month']??{}),
-        if(days==90)summary('Últimos 90 días',data['summary']??{}),
+        if(days>30)summary('Últimos $days días',data['summary']??{}),
       ]),
+      AdvancedPerformance(key:ValueKey('advanced-$days'),data:advanced),
       section('Carga de entrenamiento',[
         Row(children:[metric('CTL',last['ctl']),metric('ATL',last['atl']),metric('TSB',last['tsb'])]),
         const SizedBox(height:12),
@@ -70,12 +73,15 @@ class PerformancePanel extends StatelessWidget {
         ]else const Text('Sin historial suficiente para mostrar la carga.'),
       ]),
       section('Curva de potencia máxima',[
-        const Text('Mejor potencia media continua observada para cada duración.'),
-        if(curve.every((x)=>x['watts']==null))const Text('Sin tramos de potencia válidos todavía.'),
-        if(curve.any((x)=>x['watts']!=null))SizedBox(height:140,width:double.infinity,child:CustomPaint(painter:SeriesPainter(curve,['watts'],const [Color(0xff26835c)],colors.outline))),
+        const Text('Mejor potencia media continua observada para cada duración; eje de duración logarítmico. Las marcas no equivalen a un test máximo.'),
+        if(curve.every((x)=>x['watts']==null&&x['previous_watts']==null))const Text('Sin tramos de potencia válidos todavía.'),
+        if(curve.any((x)=>x['watts']!=null||x['previous_watts']!=null))SizedBox(height:140,width:double.infinity,child:CustomPaint(painter:SeriesPainter(curve,['watts','previous_watts'],const [Color(0xff26835c),Color(0xffcf843b)],colors.outline,xKey:'seconds',logX:true))),
+        const Text('Verde: periodo actual · naranja: anterior (si disponible)'),
+        const Row(children:[Expanded(child:Text('Duración')),Expanded(child:Text('Actual (W)',textAlign:TextAlign.end)),Expanded(child:Text('Anterior (W)',textAlign:TextAlign.end))]),
         for(final point in curve) Row(children:[
-          SizedBox(width:72,child:Text((point['seconds'] as int)<60?'${point['seconds']} s':'${(point['seconds'] as int)~/60} min')),
-          Expanded(child:Text(point['watts']==null?'—':'${point['watts']} W',textAlign:TextAlign.end)),
+          Expanded(child:Text((point['seconds'] as int)<60?'${point['seconds']} s':'${(point['seconds'] as int)~/60} min')),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text(display(point['watts'])),if(point['date']!=null)Text(shortDate(point['date']),style:Theme.of(context).textTheme.bodySmall)])),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text(display(point['previous_watts'])),if(point['previous_date']!=null)Text(shortDate(point['previous_date']),style:Theme.of(context).textTheme.bodySmall)])),
         ]),
       ]),
       section('Zonas de potencia',[
@@ -104,6 +110,7 @@ class PerformancePanel extends StatelessWidget {
       ]),
       section('Historial de FTP',[
         const Text('Registra el FTP real y su fecha de vigencia. No se aplica el FTP actual a fechas anteriores sin confirmación.'),
+        if(history.isNotEmpty)SizedBox(height:130,width:double.infinity,child:CustomPaint(painter:SeriesPainter(history,['watts'],const [Color(0xff26835c)],colors.outline,xKey:'date',step:true))),
         for(final item in history.reversed) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${item['watts']} W'),trailing:Text(display(item['date']))),
         OutlinedButton.icon(onPressed:onFtp,icon:const Icon(Icons.add),label:const Text('Registrar FTP histórico')),
       ]),
@@ -111,13 +118,14 @@ class PerformancePanel extends StatelessWidget {
         if(records.isEmpty)const Text('Sin actividades en este intervalo.'),
         if(records.any((x)=>x['avg_power']!=null||x['avg_hr']!=null))...[
           const Text('Potencia media (W) por sesión'),
-          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_power'],const [Color(0xff2277ae)],colors.outline))),
+          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_power'],const [Color(0xff2277ae)],colors.outline,xKey:'date',connect:false))),
           const Text('Frecuencia cardíaca media (ppm) por sesión'),
-          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_hr'],const [Color(0xffca5550)],colors.outline))),
+          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_hr'],const [Color(0xffca5550)],colors.outline,xKey:'date',connect:false))),
         ],
-        for(final a in records.reversed) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(display(a['title'])),
+        for(final a in records.reversed.take(20)) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(display(a['title'])),
           subtitle:Text('${a['date']} · ${display(a['avg_power'])} W · ${display(a['avg_hr'])} ppm\nNP ${display(a['normalized_power'])} W · IF ${display(a['if'])} · TSS ${display(a['tss'])}')),
       ]),
+      if(records.length>20)const Text('Se muestran las 20 sesiones más recientes. Consulta Actividad para ver el historial completo.'),
       section('Planificado y registrado',[
         Text('Plan: ${comparison['planned_sessions']??0} sesiones · ${comparison['planned_minutes']??0} min'),
         Text('Realizado en calendario: ${comparison['confirmed_completed']??0} sesiones marcadas'),
@@ -134,7 +142,9 @@ class PerformancePanel extends StatelessWidget {
 }
 
 class SeriesPainter extends CustomPainter {
-  SeriesPainter(this.points,this.keys,this.colors,this.axis);
+  SeriesPainter(this.points,this.keys,this.colors,this.axis,{this.xKey,this.logX=false,this.step=false,this.connect=true});
+  final String? xKey;
+  final bool logX,step,connect;
   final List<Map> points;
   final List<String> keys;
   final List<Color> colors;
@@ -151,13 +161,33 @@ class SeriesPainter extends CustomPainter {
       label.paint(canvas,Offset(0,y(value)-6));
       canvas.drawLine(Offset(left,y(value)),Offset(right,y(value)),Paint()..color=axis.withAlpha(70));
     }
+    double xValue(int i){
+      final x=xKey==null?i:points[i][xKey];
+      final n=x is num?x.toDouble():(DateTime.tryParse(x.toString())?.millisecondsSinceEpoch.toDouble()??i.toDouble());
+      return logX?math.log(math.max(1,n)):n;
+    }
+    final xs=[for(var i=0;i<points.length;i++)xValue(i)];
+    final minX=xs.reduce(math.min),maxX=xs.reduce(math.max);
+    double xPosition(int i)=>left+(right-left)*(maxX==minX?0.5:(xs[i]-minX)/(maxX-minX));
+    if(xKey!=null){
+      for(final i in {0,points.length~/2,points.length-1}){
+        final raw=points[i][xKey];
+        final label=raw is num?(raw<60?'${raw.toInt()}s':'${(raw/60).round()}m'):shortDate(raw);
+        final tick=TextPainter(text:TextSpan(text:label,style:TextStyle(fontSize:10,color:axis)),textDirection:TextDirection.ltr)..layout();
+        final leftLabel=(xPosition(i)-tick.width/2).clamp(0.0,math.max(0.0,size.width-tick.width)).toDouble();
+        tick.paint(canvas,Offset(leftLabel,bottom+4));
+      }
+    }
     for(var k=0;k<keys.length;k++){
       Offset? previous;
       for(var i=0;i<points.length;i++){
         final v=points[i][keys[k]];
         if(v is! num){previous=null;continue;}
-        final point=Offset(left+(right-left)*i/math.max(1,points.length-1),y(v.toDouble()));
-        if(previous!=null)canvas.drawLine(previous,point,Paint()..color=colors[k]..strokeWidth=2);
+        final point=Offset(xPosition(i),y(v.toDouble()));
+        if(previous!=null&&connect){
+          final pen=Paint()..color=colors[k]..strokeWidth=2;
+          if(step){final corner=Offset(point.dx,previous.dy);canvas.drawLine(previous,corner,pen);canvas.drawLine(corner,point,pen);}else{canvas.drawLine(previous,point,pen);}
+        }
         canvas.drawCircle(point,2,Paint()..color=colors[k]);
         previous=point;
       }

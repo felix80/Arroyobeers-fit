@@ -13,7 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer
 from .metrics import summarize, performance
-from .heart_rate import user_hr_metrics
+from .analytics import advanced_analytics
 from .workout_fit import encode_workout
 from django.http import HttpResponse
 from .coach import build_context, build_prompt, TASKS, parse_plan, inspect_plan, accept_plan
@@ -177,19 +177,23 @@ def ftp_history(request):
 def performance_dashboard(request):
     try:
         days=int(request.query_params.get("days",30))
-        if days not in (30,90):
+        if days not in (30,90,365):
             raise ValueError()
     except (ValueError,TypeError):
-        return Response({"detail":"Intervalo válido: 30 o 90 días."},status=400)
+        return Response({"detail":"Intervalo válido: 30, 90 o 365 días."},status=400)
     today=timezone.localdate()
     # Limit history on low-memory hardware; one year is the import pilot maximum.
     activities=Activity.objects.filter(user=request.user,date__range=(today-timezone.timedelta(days=364),today)).order_by("date","id")
-    history=FTPRecord.objects.filter(user=request.user,date__lte=today)
+    history=list(FTPRecord.objects.filter(user=request.user,date__lte=today))
+    hr_history=list(HRThresholdRecord.objects.filter(user=request.user,date__lte=today))
     activities=list(activities)
     result=performance(activities,history,today,days)
-    result["heart_rate"]=user_hr_metrics(request.user,activities,today,days)
+    from .heart_rate import hr_metrics
+    result["heart_rate"]=hr_metrics(activities,hr_history,today,days)
     start=today-timezone.timedelta(days=days-1)
-    planned=Workout.objects.filter(user=request.user,date__range=(start,today)).select_related("linked_activity")
+    workouts=list(Workout.objects.filter(user=request.user,date__range=(today-timezone.timedelta(days=364),today)).select_related("linked_activity").defer("linked_activity__power_summary","linked_activity__heart_rate_summary"))
+    planned=[w for w in workouts if start<=w.date<=today]
+    result["advanced"]=advanced_analytics(activities,history,hr_history,workouts,today,days)
     from .calendar import calendar_summary
     result["adherence"]=calendar_summary(list(planned),[a for a in activities if a.date>=start],today)
     result["plan_comparison"]={"planned_minutes":sum(w.minutes for w in planned),

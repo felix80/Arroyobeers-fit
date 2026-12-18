@@ -27,6 +27,15 @@ void main(){
   await tester.tap(find.text('90 días').hitTestable());
   await tester.pumpAndSettle();
   expect(find.text('Últimos 90 días'),findsOneWidget);
+  await tester.tap(find.text('365 días').hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.text('Últimos 365 días'),findsOneWidget);
+  await tester.ensureVisible(find.byKey(const ValueKey('weekly-metric')));
+  await tester.tap(find.byKey(const ValueKey('weekly-metric')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Distancia (km)').hitTestable().last);
+  await tester.pumpAndSettle();
+  expect(tester.takeException(),isNull);
   await tester.tap(find.text('Actividad'));
   await tester.pumpAndSettle();
   expect(find.text('Salida de demostración'),findsOneWidget);
