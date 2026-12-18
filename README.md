@@ -83,7 +83,7 @@ El cliente usa la clave personal para obtener un token temporal y el catálogo d
 En la Raspberry actual, salida SSH y pasos de puesta en marcha:
 
 1. Detén cualquier `runserver` que haya quedado escuchando en la red (Ctrl+C en su terminal). No reabras el servidor de depuración una vez haya datos personales. No hace falta abrir puertos en el router.
-2. Actualiza la rama: `cd ~/arroyobeers-fit && git fetch origin refs/heads/develop/v0.3.0:refs/remotes/origin/develop/v0.3.0 && git switch -c develop/v0.3.0 --track origin/develop/v0.3.0`. Si ya existe la rama local, usa `git switch develop/v0.3.0 && git pull --ff-only`.
+2. Actualiza la rama: `cd ~/arroyobeers-fit && git fetch origin develop/v0.3.0 && git switch -c develop/v0.3.0 FETCH_HEAD`. Si ya existe la rama local, usa `git switch develop/v0.3.0 && git fetch origin develop/v0.3.0 && git merge --ff-only FETCH_HEAD`.
 3. Crea el entorno privado **sin copiar ninguna clave al chat**:
    ```bash
    cd ~/arroyobeers-fit/backend
