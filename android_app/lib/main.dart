@@ -112,7 +112,7 @@ class _ClubHomeState extends State<ClubHome> {
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
-      const SizedBox(height:12),const Text('Garmin y ChatGPT: integración real pendiente. No introduzcas credenciales externas.')
+      const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor. ChatGPT: pendiente.':'Garmin y ChatGPT: sin datos conectados todavía. No introduzcas credenciales externas.')
     ]);
   }
   Future<void> editProfile()async{
@@ -167,6 +167,7 @@ class _ClubHomeState extends State<ClubHome> {
     ];
     details.addAll(metrics);
     if(e['source']=='fit')details.add('Archivo FIT');
+    if(e['source']=='garmin')details.add('Garmin Connect · Importación automática');
     return details.join('\n');
   }
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

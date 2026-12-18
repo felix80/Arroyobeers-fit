@@ -1,0 +1,19 @@
+[Unit]
+Description=Arroyobeers-fit - sincronización Garmin Personal (piloto individual)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/home/felix/.config/arroyobeers-fit/garmin-personal.json
+
+[Service]
+Type=oneshot
+User=felix
+Group=felix
+WorkingDirectory=/home/felix/arroyobeers-fit/backend
+EnvironmentFile=/home/felix/.config/arroyobeers-fit/server.env
+Environment=HOME=/home/felix
+ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/python manage.py sync_garmin_personal --days 14
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

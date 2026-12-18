@@ -1,0 +1,184 @@
+"""One-owner pilot using the documented Garmin Connect Personal API.
+
+No browser/session automation, third-party accounts or multi-user API keys.
+Only summary fields are persisted; compressed downloads stay in memory.
+"""
+import json
+import re
+import stat
+import http.client
+import zlib
+from datetime import timedelta
+from io import BytesIO
+from pathlib import Path
+from urllib import request, error, parse
+from zipfile import ZipFile, BadZipFile
+from django.db import transaction
+from django.utils import timezone
+from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
+from .models import Activity
+
+BASE = "https://personal.connectapi.garmin.com"
+TOKEN = "/personalapitoken-service/personal-api/personal-api-key/token"
+SEARCH = "/activitylist-service/activities/search/activities"
+CONFIG = Path.home() / ".config" / "arroyobeers-fit" / "garmin-personal.json"
+MAX_ZIP = 12 * 1024 * 1024
+
+class GarminError(Exception):
+    pass
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+def load_config(path=CONFIG):
+    try:
+        # Owner-controlled private file, never read from a repository or HTTP endpoint.
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+            raise GarminError("El archivo de configuración debe ser privado (chmod 600).")
+        if info.st_size > 8192:
+            raise GarminError("Archivo de configuración no válido.")
+        data=json.loads(path.read_text())
+        if set(data)!={"username","api_key"} or not isinstance(data["username"],str) or not valid_key(data["api_key"]):
+            raise GarminError("Configuración Garmin no válida.")
+        return data
+    except (OSError,ValueError,TypeError):
+        raise GarminError("Configura primero la API personal en esta Raspberry.") from None
+
+def valid_key(key):
+    return isinstance(key,str) and 20<=len(key)<=4096 and key.isascii() and all(33<=ord(c)<=126 for c in key)
+
+def activity_id(value):
+    if type(value) not in (str,int):
+        raise GarminError("Identificador de actividad no reconocido.")
+    value=str(value)
+    if not re.fullmatch(r"[1-9][0-9]{0,31}",value):
+        raise GarminError("Identificador de actividad no válido.")
+    return value
+
+class PersonalAPI:
+    def __init__(self,key):
+        if not valid_key(key):
+            raise GarminError("Clave personal no válida.")
+        self.key=key
+        self.token=None
+        self.opener=request.build_opener(NoRedirect())
+    def _fetch(self,path,*,method="GET",authorization,limit):
+        req=request.Request(BASE+path,method=method,headers={"Authorization":authorization,"Accept":"*/*"},data=b"" if method=="POST" else None)
+        try:
+            with self.opener.open(req,timeout=30) as resp:
+                data=resp.read(limit+1)
+        except error.HTTPError as exc:
+            code=exc.code
+            exc.close()
+            raise GarminError(f"Garmin respondió HTTP {code}. Revisa la clave o reintenta más tarde.") from None
+        except (OSError,error.URLError,TimeoutError,ValueError,http.client.HTTPException):
+            raise GarminError("No se pudo contactar con Garmin por HTTPS.") from None
+        if not data or len(data)>limit:
+            raise GarminError("Respuesta Garmin vacía o demasiado grande.")
+        return data
+    def authenticate(self):
+        raw=self._fetch(TOKEN,method="POST",authorization="ApiKey "+self.key,limit=16384)
+        try:
+            token=raw.decode("ascii").strip()
+        except UnicodeError:
+            raise GarminError("Respuesta de autenticación no válida.") from None
+        if not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",token):
+            raise GarminError("Garmin no devolvió un token válido.")
+        self.token=token
+    def _get(self,path,limit):
+        if not self.token:
+            self.authenticate()
+        return self._fetch(path,authorization="Bearer "+self.token,limit=limit)
+    def search(self,start,end,offset,limit=20):
+        q=parse.urlencode({"start":offset,"limit":limit,"startDate":start.isoformat(),"endDate":end.isoformat(),"activityType":"cycling"})
+        raw=self._get(SEARCH+"?"+q,2*1024*1024)
+        try:
+            items=json.loads(raw)
+        except (ValueError,UnicodeError):
+            raise GarminError("Listado de Garmin no reconocido.") from None
+        if not isinstance(items,list) or len(items)>limit or any(not isinstance(item,dict) for item in items):
+            raise GarminError("Formato de listado Garmin inesperado.")
+        return items
+    def download(self,identifier):
+        raw=self._get("/download-service/files/activity/"+activity_id(identifier),MAX_ZIP)
+        return unpack_fit(raw)
+
+def unpack_fit(raw):
+    if len(raw)>MAX_ZIP:
+        raise GarminError("Descarga demasiado grande.")
+    if raw[8:12]==b".FIT":
+        if len(raw)>MAX_FIT_BYTES:
+            raise GarminError("FIT demasiado grande.")
+        return raw
+    try:
+        with ZipFile(BytesIO(raw)) as archive:
+            members=[i for i in archive.infolist() if not i.is_dir()]
+            fits=[i for i in members if i.filename.lower().endswith(".fit")]
+            if len(members)>30 or len(fits)!=1 or fits[0].file_size>MAX_FIT_BYTES:
+                raise GarminError("ZIP Garmin sin un único FIT válido o demasiado grande.")
+            # Read only one entry into memory; never extract paths to disk.
+            with archive.open(fits[0]) as stream:
+                data=stream.read(MAX_FIT_BYTES+1)
+            if len(data)>MAX_FIT_BYTES:
+                raise GarminError("FIT demasiado grande.")
+            return data
+    except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
+        raise GarminError("Archivo Garmin incompatible o corrupto.") from None
+
+def sync(client,user,days=14,max_pages=25):
+    """Repeat an overlapping window; existing ids and identical FITs are deduplicated."""
+    if not 1<=days<=365 or not 1<=max_pages<=50:
+        raise GarminError("Intervalo o límite de páginas incorrecto.")
+    end=timezone.localdate()
+    start=end-timedelta(days=days-1)
+    result={"imported":0,"linked":0,"existing":0,"skipped":0}
+    seen=set()
+    offset=0
+    for _ in range(max_pages):
+        entries=client.search(start,end,offset,20)
+        if not entries:
+            return result
+        for entry in entries:
+            identity=activity_id(entry.get("activityId"))
+            if identity in seen:
+                raise GarminError("Paginación Garmin repetida; sincronización parcial.")
+            seen.add(identity)
+            if Activity.objects.filter(user=user,garmin_activity_id=identity).exists():
+                result["existing"]+=1
+                continue
+            raw=client.download(identity)
+            try:
+                values=decode_activity(raw)
+            except FitImportError:
+                result["skipped"]+=1
+                continue
+            if not start<=values["date"]<=end:
+                result["skipped"]+=1
+                continue
+            values["source"]="garmin"
+            name=entry.get("activityName")
+            if isinstance(name,str):
+                name=" ".join(name.split())[:150]
+                if name:
+                    values["title"]=name
+            digest=values.pop("file_digest")
+            with transaction.atomic():
+                # Also match an earlier manual FIT import, without overwriting its FTP.
+                activity,created=Activity.objects.get_or_create(user=user,file_digest=digest,defaults={**values,"garmin_activity_id":identity})
+                if created:
+                    result["imported"]+=1
+                elif activity.garmin_activity_id is None:
+                    activity.garmin_activity_id=identity
+                    activity.source="garmin"
+                    activity.save(update_fields=["garmin_activity_id","source"])
+                    result["linked"]+=1
+                elif activity.garmin_activity_id==identity:
+                    result["existing"]+=1
+                else:
+                    result["skipped"]+=1
+        if len(entries)<20:
+            return result
+        offset+=len(entries)
+    raise GarminError("Se alcanzó el límite de páginas; sincronización parcial. Amplía --max-pages o reduce --days.")

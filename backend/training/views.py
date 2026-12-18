@@ -36,7 +36,7 @@ def profile(request):
 def dashboard(request):
     p,_=Profile.objects.get_or_create(user=request.user)
     today=timezone.localdate()
-    return Response({"username":request.user.username,"profile":ProfileSerializer(p).data,"week":summarize(Activity.objects.filter(user=request.user,date__gte=today-timezone.timedelta(days=6),date__lte=today),today),"next_workout":WorkoutSerializer(Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()).data if Workout.objects.filter(user=request.user,date__gte=today,completed=False).exists() else None,"integrations":{"garmin":"pending","chatgpt":"pending"}})
+    return Response({"username":request.user.username,"profile":ProfileSerializer(p).data,"week":summarize(Activity.objects.filter(user=request.user,date__gte=today-timezone.timedelta(days=6),date__lte=today),today),"next_workout":WorkoutSerializer(Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()).data if Workout.objects.filter(user=request.user,date__gte=today,completed=False).exists() else None,"integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending","chatgpt":"pending"}})
 
 class OwnedViewSet(viewsets.ModelViewSet):
     def get_queryset(self): return self.serializer_class.Meta.model.objects.filter(user=self.request.user)

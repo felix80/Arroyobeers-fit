@@ -1,0 +1,11 @@
+[Unit]
+Description=Consultar nuevas actividades Garmin cada hora
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+Unit=arroyobeers-garmin.service
+
+[Install]
+WantedBy=timers.target

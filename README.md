@@ -70,3 +70,50 @@ El backend comprueba CRC y tipo de archivo con fitdecode 0.11.0. Solo se admiten
 Para identificar modelo y sistema: `cat /proc/device-tree/model; echo; free -h; cat /etc/os-release`. Se recomienda probar primero con la versión de Python del sistema en un entorno virtual. El acceso a datos personales exige HTTPS, sin exponer Django runserver a Internet. Antes de admitir socios faltan la configuración TLS, limitación del cuerpo HTTP a unos 11 MB en el proxy, cuentas, backups, verificación de privacidad y rendimiento. No se requiere contratar un servicio de IA para importar archivos FIT.
 
 No hay aún sincronización automática Garmin ni respuestas generadas por ChatGPT. El modo demostración sigue siendo offline y de solo lectura.
+
+## Piloto personal Garmin Connect — v0.3.0
+
+Garmin documenta una API personal oficial de lectura para los datos del titular:
+https://developer.garmin.com/gc-developer-program/personal/personal-api/
+y su catálogo https://developer.garmin.com/gc-developer-program/personal/swagger-docs/.
+El cliente usa la clave personal para obtener un token temporal y el catálogo de actividades para consultar y descargar automáticamente los archivos originales. Los FIT se procesan en memoria; no se conservan archivos ni rutas GPS. No se necesita un puerto entrante para esta operación.
+
+**Alcance:** exclusivamente una cuenta personal del propietario por instalación piloto, no una colección de claves de socios ni la integración multiusuario definitiva. El club requiere solicitar el Garmin Connect Developer Program (Starter, recepción push), aceptar sus condiciones y validar permisos, capacidad, costes, OAuth y recepción segura. No se simula el acceso. Tampoco se utiliza una contraseña de Garmin ni una API privada de navegador.
+
+En la Raspberry actual, salida SSH y pasos de puesta en marcha:
+
+1. Detén cualquier `runserver` que haya quedado escuchando en la red (Ctrl+C en su terminal). No reabras el servidor de depuración una vez haya datos personales. No hace falta abrir puertos en el router.
+2. Actualiza la rama: `cd ~/arroyobeers-fit && git fetch origin refs/heads/develop/v0.3.0:refs/remotes/origin/develop/v0.3.0 && git switch -c develop/v0.3.0 --track origin/develop/v0.3.0`. Si ya existe la rama local, usa `git switch develop/v0.3.0 && git pull --ff-only`.
+3. Crea el entorno privado **sin copiar ninguna clave al chat**:
+   ```bash
+   cd ~/arroyobeers-fit/backend
+   source .venv/bin/activate
+   umask 077
+   mkdir -p ~/.config/arroyobeers-fit
+   chmod 700 ~/.config/arroyobeers-fit
+   if [ ! -e ~/.config/arroyobeers-fit/server.env ]; then
+     python -c 'import secrets; print("DJANGO_DEBUG=0"); print("DJANGO_SECRET_KEY="+secrets.token_urlsafe(64))' > ~/.config/arroyobeers-fit/server.env
+   fi
+   chmod 600 ~/.config/arroyobeers-fit/server.env db.sqlite3
+   set -a
+   . ~/.config/arroyobeers-fit/server.env
+   set +a
+   python manage.py check
+   python manage.py migrate
+   ```
+4. Genera una nueva clave desde https://connect.garmin.com/app/settings/personalApiToken. No uses una clave expuesta anteriormente. Ejecuta `python manage.py configure_garmin_personal felix` e introduce la contraseña de Arroyobeers-fit y la clave de Garmin cuando lo pida (sin eco de terminal; no pegues la clave como argumento). Confirma que solo son tus datos. La configuración privada se guarda fuera del repositorio con permisos 0600. Si ya hay otro titular configurado, el comando se niega a sustituirlo.
+5. Prueba `python manage.py sync_garmin_personal --days 14`. Su resultado solo muestra cantidades, nunca credenciales, rutas GPS ni identificadores. Si funciona, una única vez puedes ampliar la ventana inicial (hasta 365 días). No se asume FTP histórico; puede seguir faltando TSS aunque haya potencia. La ventana habitual de 14 días evita perder actividades recientes cuando hay interrupciones, pero actividades antiguas recién cargadas pueden requerir una ampliación manual.
+6. Tras verificar una sincronización real, instala el temporizador (plantillas para la Raspberry actual, usuario felix):
+   ```bash
+   cd ~/arroyobeers-fit
+   sudo install -m 644 deploy/raspberry/arroyobeers-garmin.service /etc/systemd/system/
+   sudo install -m 644 deploy/raspberry/arroyobeers-garmin.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now arroyobeers-garmin.timer
+   systemctl list-timers arroyobeers-garmin.timer
+   ```
+   Consultar historial: `sudo journalctl -u arroyobeers-garmin.service -n 25 --no-pager`.
+   Detener: `sudo systemctl disable --now arroyobeers-garmin.timer`.
+7. Mantén cerrado el acceso web a los datos personales hasta configurar HTTPS y el servidor de producción. La app solo mostrará datos reales cuando vuelva a estar conectada mediante ese servidor seguro.
+
+Dedupe por identificador Garmin dentro de la cuenta y por contenido FIT para enlazar importaciones previas idénticas. El piloto aún no sincroniza borrados ni cambios de actividades ya importadas y solo importa ciclismo de una sesión. Los FIT no compatibles se cuentan como omitidos. La integración con credenciales reales, límites del servicio y el temporizador en la Pi deben verificarse antes de activar la sincronización periódica.

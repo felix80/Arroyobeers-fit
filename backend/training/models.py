@@ -24,11 +24,13 @@ class Activity(models.Model):
     duration_seconds = models.FloatField(null=True,blank=True,validators=[MinValueValidator(1),MaxValueValidator(86400)])
     started_at = models.DateTimeField(null=True,blank=True)
     file_digest = models.CharField(max_length=64,null=True,blank=True,editable=False)
-    source = models.CharField(max_length=20,default="manual",choices=[("manual","Manual"),("demo","Demostración"),("fit","Archivo FIT")])
+    garmin_activity_id = models.CharField(max_length=32,null=True,blank=True,editable=False)
+    source = models.CharField(max_length=20,default="manual",choices=[("manual","Manual"),("demo","Demostración"),("fit","Archivo FIT"),("garmin","Garmin Connect")])
     class Meta:
         ordering = ["-date","-id"]
         constraints = [
             models.UniqueConstraint(fields=["user","file_digest"],name="unique_user_fit_digest"),
+            models.UniqueConstraint(fields=["user","garmin_activity_id"],name="unique_user_garmin_activity"),
         ]
 
 class Workout(models.Model):
