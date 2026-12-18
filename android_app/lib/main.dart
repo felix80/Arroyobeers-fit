@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:file_picker/file_picker.dart';
 
 void main() => runApp(const CyclingApp());
 class CyclingApp extends StatelessWidget {
@@ -16,6 +17,17 @@ class CyclingApp extends StatelessWidget {
 class Api {
   String base = '';
   String token = '';
+  Future<Map<String,dynamic>> importFit(String filePath,String? ftp) async {
+    if(Uri.parse(base).scheme!='https')throw Exception('Importa datos reales únicamente con un servidor HTTPS.');
+    final request=http.MultipartRequest('POST',Uri.parse('$base/api/activities/import-fit/'));
+    request.headers['Authorization']='Token $token';
+    if(ftp!=null&&ftp.isNotEmpty)request.fields['ftp_at_activity']=ftp;
+    request.files.add(await http.MultipartFile.fromPath('file',filePath,filename:'activity.fit'));
+    final response=await http.Response.fromStream(await request.send().timeout(const Duration(seconds:60))).timeout(const Duration(seconds:60));
+    final result=jsonDecode(utf8.decode(response.bodyBytes));
+    if(response.statusCode<200||response.statusCode>=300)throw Exception(result['detail']??'No se pudo importar el FIT.');
+    return Map<String,dynamic>.from(result);
+  }
   Future<dynamic> call(String path, {String method='GET', Map<String,dynamic>? body}) async {
     final req=http.Request(method,Uri.parse('$base/api/$path'));
     req.headers['Content-Type']='application/json';
@@ -119,10 +131,48 @@ class _ClubHomeState extends State<ClubHome> {
     for(final c in [title,mins,date,note,dist,np,ftp]){c.dispose();}
     if(ok==true)await run(()async{await api.call(paths[tab],method:'POST',body:body);await load();});
   }
+  Future<void> importFit()=>run(()async{
+    if(demo)return;
+    if(Uri.parse(api.base).scheme!='https')throw Exception('Configura el servidor HTTPS antes de importar archivos personales.');
+    final selected=await FilePicker.platform.pickFiles(type:FileType.any,allowMultiple:false,withData:false);
+    if(selected==null||!mounted)return;
+    final file=selected.files.single;
+    if(!file.name.toLowerCase().endsWith('.fit')||file.size>10*1024*1024||file.path==null)throw Exception('Selecciona un archivo FIT de hasta 10 MB.');
+    String ftp='';
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Importar actividad FIT'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(file.name),
+        const SizedBox(height:8),
+        const Text('Indica el FTP que tenías ese día si lo conoces. No se conserva el archivo ni su recorrido en el servidor.'),
+        const SizedBox(height:12),
+        TextField(keyboardType:TextInputType.number,onChanged:(value)=>ftp=value,decoration:const InputDecoration(labelText:'FTP histórico (W, opcional)',border:OutlineInputBorder()))
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Importar'))]
+    ));
+    if(confirmed!=true||!mounted)return;
+    final result=await api.importFit(file.path!,ftp.trim());
+    await load();
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(result['created']==true?'Actividad importada':'La actividad ya estaba importada')));
+  });
+  String activitySubtitle(Map e){
+    final details=<String>['${e['date']} · ${e['minutes']} min · ${e['distance_km']} km'];
+    final metrics=<String>[
+      if(e['avg_power']!=null) 'Potencia media: ${e['avg_power']} W',
+      if(e['normalized_power']!=null) 'NP: ${e['normalized_power']} W',
+      if(e['avg_hr']!=null) 'FC: ${e['avg_hr']} ppm',
+      if(e['avg_cadence']!=null) 'Cadencia: ${e['avg_cadence']} rpm',
+      if(e['elevation_m']!=null) 'Desnivel: ${e['elevation_m']} m',
+      'TSS: ${e['metrics']?['tss']??'No disponible'}',
+    ];
+    details.addAll(metrics);
+    if(e['source']=='fit')details.add('Archivo FIT');
+    return details.join('\n');
+  }
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) OutlinedButton.icon(onPressed:busy||demo?null:importFit,icon:const Icon(Icons.upload_file),label:const Text('Importar FIT'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
-    for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?'${e['date']} · ${e['minutes']} min · ${e['distance_km']} km\nTSS: ${e['metrics']?['tss']??'No disponible'}':tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
   Widget coachPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),

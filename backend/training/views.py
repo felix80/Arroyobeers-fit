@@ -4,6 +4,9 @@ from django.shortcuts import render
 from rest_framework import viewsets, status
 from rest_framework.decorators import api_view, action
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser
+from django.db import IntegrityError, transaction
+from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
@@ -41,6 +44,33 @@ class OwnedViewSet(viewsets.ModelViewSet):
 
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
+
+    @action(detail=False,methods=["post"],url_path="import-fit",parser_classes=[MultiPartParser])
+    def import_fit(self,request):
+        uploaded=request.FILES.get("file")
+        if not uploaded or uploaded.size>MAX_FIT_BYTES or not uploaded.name.lower().endswith(".fit"):
+            return Response({"detail":"Selecciona un archivo .fit de hasta 10 MB."},status=400)
+        ftp=request.data.get("ftp_at_activity")
+        if ftp not in (None,""):
+            try:
+                ftp=int(ftp)
+                if not 40<=ftp<=700:
+                    raise ValueError()
+            except (TypeError,ValueError):
+                return Response({"detail":"FTP histórico inválido (40–700 W)."},status=400)
+        else:
+            ftp=None
+        try:
+            values=decode_activity(uploaded.read(MAX_FIT_BYTES+1))
+        except FitImportError as exc:
+            return Response({"detail":str(exc)},status=400)
+        values["ftp_at_activity"]=ftp
+        try:
+            with transaction.atomic():
+                obj,created=Activity.objects.get_or_create(user=request.user,file_digest=values.pop("file_digest"),defaults=values)
+        except IntegrityError:
+            return Response({"detail":"No se pudo guardar la actividad; repite la solicitud."},status=409)
+        return Response({"created":created,"activity":self.get_serializer(obj).data},status=201 if created else 200)
 
 class Workouts(OwnedViewSet):
     serializer_class=WorkoutSerializer

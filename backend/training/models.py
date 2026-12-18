@@ -15,13 +15,21 @@ class Activity(models.Model):
     date = models.DateField()
     minutes = models.PositiveIntegerField(validators=[MinValueValidator(1),MaxValueValidator(1440)])
     distance_km = models.FloatField(default=0, validators=[MinValueValidator(0)])
-    elevation_m = models.PositiveIntegerField(default=0)
+    elevation_m = models.PositiveIntegerField(null=True,blank=True,default=0)
     normalized_power = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(2000)])
     ftp_at_activity = models.PositiveIntegerField(null=True,blank=True,validators=[MinValueValidator(40),MaxValueValidator(700)])
     avg_hr = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(250)])
-    source = models.CharField(max_length=20,default="manual",choices=[("manual","Manual"),("demo","Demostración")])
+    avg_power = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(2000)])
+    avg_cadence = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(250)])
+    duration_seconds = models.FloatField(null=True,blank=True,validators=[MinValueValidator(1),MaxValueValidator(86400)])
+    started_at = models.DateTimeField(null=True,blank=True)
+    file_digest = models.CharField(max_length=64,null=True,blank=True,editable=False)
+    source = models.CharField(max_length=20,default="manual",choices=[("manual","Manual"),("demo","Demostración"),("fit","Archivo FIT")])
     class Meta:
         ordering = ["-date","-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user","file_digest"],name="unique_user_fit_digest"),
+        ]
 
 class Workout(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)

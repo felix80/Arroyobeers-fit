@@ -1,7 +1,7 @@
-# Ciclismo IA — v0.1.0, prototipo
+# Arroyobeers-fit — v0.2.0, desarrollo
 Plataforma experimental para un club ciclista (aproximadamente 20 socios), con aplicación Android Flutter, backend Django y una base de conocimiento científica revisable.
 
-**Estado:** demostración local, no producción. No se conecta a Garmin ni a ChatGPT todavía; no simula que estas integraciones estén activas. No usar con datos de socios hasta validar autorización, seguridad, privacidad y rendimiento. No se ha compilado el APK en el entorno de creación: Flutter/Android SDK no están disponibles allí. El workflow de CI prepara, analiza, prueba y compila el APK de depuración al subirlo a GitHub.
+**Estado:** demostración local, no producción. No se conecta a Garmin ni a ChatGPT todavía; no simula que estas integraciones estén activas. No usar con datos de socios hasta validar autorización, seguridad, privacidad y rendimiento. La v0.1.1 está compilada y validada por el titular en Android; la v0.2.0 añade la importación manual de archivos FIT y queda pendiente de validación física. El workflow de CI prepara, analiza, prueba y compila el APK de depuración al subirlo a GitHub.
 
 ## Probar el backend en Windows
 Con Python 3.12 y PowerShell:
@@ -35,7 +35,7 @@ Identificar antes de instalar: `cat /proc/device-tree/model`, `free -h`, `lsblk`
 
 ## Estado de módulos
 - Backend: perfiles privados, CRUD de actividades y entrenamientos, listado de eventos y asistencia, referencias revisadas, resumen de siete días, IF y TSS a partir de NP y FTP históricos conocidos, autenticación.
-- Flutter: login, pantalla de rendimiento, edición de perfil, alta manual de actividades/sesiones, marcar sesión realizada, asistencia, preparar y copiar contexto. No compilado aún.
+- Flutter: login, pantalla de rendimiento, edición de perfil, alta manual de actividades/sesiones, marcar sesión realizada, asistencia, preparar y copiar contexto.
 - Panel web: acceso y consulta de actividad, calendario, asistencia y contexto; no es una PWA ni reemplaza la app nativa.
 - Biblioteca: registros bibliográficos y recuperación básica por términos; no hay búsqueda semántica ni biblioteca validada todavía. Los ejemplos no se publican hasta que un administrador los revise.
 - Entrenador: genera contexto estructurado con instrucciones, perfil, actividad reciente y referencias aprobadas. El usuario puede copiarlo; no realiza inferencia.
@@ -53,3 +53,20 @@ Nombre provisional: Ciclismo IA. Licencia del código pendiente de elegir con el
 
 ## Piloto Android sin servidor — v0.1.1
 En la pantalla de acceso, pulsa **Probar demostración sin conexión** para navegar por Inicio, Actividad, Plan, Entrenador y Club con datos ficticios. El modo demo no contacta con el servidor ni con Garmin/ChatGPT; las modificaciones están deshabilitadas. El contexto del entrenador es solo un ejemplo. Cierra sesión para volver al acceso normal. El APK de depuración se obtiene del artefacto `ciclismo-ia-debug-apk` de CI tras una ejecución correcta. Flutter se fija en 3.38.10 para mantener la compilación reproducible del prototipo.
+
+## Importar actividades FIT — v0.2.0 (piloto)
+
+1. Exporta una actividad de ciclismo de Garmin en formato original FIT, extrae el archivo si viene dentro de un ZIP.
+2. Configura primero el servidor con HTTPS válido y crea una cuenta de prueba propia. No envíes datos personales por HTTP ni al servidor de demostración.
+3. En Android, inicia sesión y abre Actividad → Importar FIT. Elige un archivo individual de hasta 10 MB. Si conoces el FTP de la fecha exacta, puedes indicarlo; no se sustituye por el FTP actual.
+4. Si el mismo archivo se importa dos veces en la misma cuenta, se devuelve el registro existente. La protección utiliza SHA-256 del archivo, no detecta duplicados reexportados con bytes diferentes.
+
+El backend comprueba CRC y tipo de archivo con fitdecode 0.11.0. Solo se admiten sesiones individuales de ciclismo con fecha, distancia y tiempo activo válidos. Guarda el resumen, no almacena el FIT ni las coordenadas del recorrido de forma permanente. Campos opcionales ausentes (NP, potencia media, FC, cadencia, desnivel) quedan sin valor. No se calcula NP a partir de muestras ni se genera TSS si no hay NP y FTP histórico. El TSS usa los segundos originales de la sesión cuando están disponibles. Los valores medidos importados quedan protegidos de cambios manuales; el título y el FTP histórico se pueden corregir por API.
+
+**Pruebas del servidor:** casos sintéticos con CRC, potencia, pulso, duración y desnivel conocidos; archivos inválidos, multisesión, duplicados por cuenta y autorización. No se han utilizado FIT reales de socios.
+
+### Despliegue de desarrollo en Raspberry Pi
+
+Para identificar modelo y sistema: `cat /proc/device-tree/model; echo; free -h; cat /etc/os-release`. Se recomienda probar primero con la versión de Python del sistema en un entorno virtual. El acceso a datos personales exige HTTPS, sin exponer Django runserver a Internet. Antes de admitir socios faltan la configuración TLS, limitación del cuerpo HTTP a unos 11 MB en el proxy, cuentas, backups, verificación de privacidad y rendimiento. No se requiere contratar un servicio de IA para importar archivos FIT.
+
+No hay aún sincronización automática Garmin ni respuestas generadas por ChatGPT. El modo demostración sigue siendo offline y de solo lectura.
