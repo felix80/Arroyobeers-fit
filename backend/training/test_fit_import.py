@@ -82,7 +82,10 @@ class FitImportTests(TestCase):
     def test_invalid_files_and_ftp(self):
         bad=bytearray(sample_fit())
         bad[-1]^=1
-        for raw in [b"invalid",bytes(bad),sample_fit(sport=1),sample_fit(multisession=True),sample_fit(file_type=5)]:
+        unexpected=bytearray(sample_fit())
+        unexpected[23]=76  # Invalid FIT architecture/reserved field, valid file CRC.
+        unexpected[-2:]=struct.pack("<H",crc16(unexpected[:-2]))
+        for raw in [b"invalid",bytes(bad),bytes(unexpected),sample_fit(sport=1),sample_fit(multisession=True),sample_fit(file_type=5)]:
             self.assertEqual(self.upload(raw).status_code,400)
         self.assertEqual(self.upload(ftp="0").status_code,400)
         self.assertEqual(self.upload(name="bad.zip").status_code,400)

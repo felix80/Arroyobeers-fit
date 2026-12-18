@@ -3,6 +3,7 @@ from datetime import datetime, timezone as utc
 from hashlib import sha256
 from io import BytesIO
 import math
+import struct
 import fitdecode
 from django.utils import timezone
 
@@ -41,7 +42,9 @@ def decode_activity(raw):
                     if session is not None:
                         raise FitImportError("Los archivos multisesión no se admiten todavía.")
                     session = frame
-    except (fitdecode.FitError, OSError, EOFError, IndexError, KeyError, TypeError, OverflowError) as exc:
+    except FitImportError:
+        raise
+    except (fitdecode.FitError, OSError, EOFError, IndexError, KeyError, TypeError, ValueError, OverflowError, AssertionError, struct.error) as exc:
         raise FitImportError("FIT corrupto o incompatible.") from exc
     if file_type != "activity" or session is None or session.get_value("sport", fallback=None) != "cycling":
         raise FitImportError("Selecciona una actividad de ciclismo, no un entrenamiento planificado.")
