@@ -1,0 +1,5 @@
+# Reglas del prototipo: análisis estático del SDK sin dependencias de lint adicionales.
+analyzer:
+  exclude:
+    - build/**
+    - android/**

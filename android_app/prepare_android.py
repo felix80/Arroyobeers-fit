@@ -13,7 +13,7 @@ def update(path,debug=False):
         if app is None: app=ET.SubElement(manifest,"application")
         app.set("{"+ns+"}usesCleartextTraffic","true")
     else:
-        app.set("{"+ns+"}label","Ciclismo IA")
+        app.set("{"+ns+"}label","Arroyobeers-fit")
         app.set("{"+ns+"}usesCleartextTraffic","false")
     tree.write(path,encoding="utf-8",xml_declaration=True)
 update(root/"android/app/src/main/AndroidManifest.xml")

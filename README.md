@@ -50,3 +50,6 @@ python manage.py test
 Ejecutar desde backend. Ver docs/REQUISITOS.md para los criterios de aceptación.
 
 Nombre provisional: Ciclismo IA. Licencia del código pendiente de elegir con el titular antes de publicar como software libre. No incluye documentación de terceros ni credenciales.
+
+## Piloto Android sin servidor — v0.1.1
+En la pantalla de acceso, pulsa **Probar demostración sin conexión** para navegar por Inicio, Actividad, Plan, Entrenador y Club con datos ficticios. El modo demo no contacta con el servidor ni con Garmin/ChatGPT; las modificaciones están deshabilitadas. El contexto del entrenador es solo un ejemplo. Cierra sesión para volver al acceso normal. El APK de depuración se obtiene del artefacto `ciclismo-ia-debug-apk` de CI tras una ejecución correcta. Flutter se fija en 3.38.10 para mantener la compilación reproducible del prototipo.

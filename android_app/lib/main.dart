@@ -8,7 +8,7 @@ void main() => runApp(const CyclingApp());
 class CyclingApp extends StatelessWidget {
   const CyclingApp({super.key});
   @override Widget build(BuildContext context) => MaterialApp(
-    title: 'Ciclismo IA', debugShowCheckedModeBanner: false,
+    title: 'Arroyobeers-fit', debugShowCheckedModeBanner: false,
     theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff136b54)), scaffoldBackgroundColor: const Color(0xfff4f6f5)),
     home: const ClubHome(),
   );
@@ -36,6 +36,7 @@ class _ClubHomeState extends State<ClubHome> {
   final username=TextEditingController(), password=TextEditingController();
   final question=TextEditingController();
   bool busy=false;
+  bool demo=false;
   String? error;
   int tab=0;
   Map<String,dynamic> dashboard={};
@@ -58,12 +59,29 @@ class _ClubHomeState extends State<ClubHome> {
     api.token=response['token'];password.clear();
     try {await load();}catch(e){api.token='';rethrow;}
   });
+  void loadDemo(){
+    final today=DateTime.now().toIso8601String().substring(0,10);
+    if(tab==0){
+      dashboard={'username':'Ciclista demo','profile':{'ftp':230,'weekly_hours':8,'goals':'Ejemplo ficticio','availability':'Ejemplo ficticio'},'week':{'minutes':180,'distance_km':72,'tss_known':123,'tss_coverage':2,'activities':2},'next_workout':{'title':'Rodillo (ejemplo)','date':today,'minutes':60}};
+    }else if(tab==1){
+      entries=[{'id':1,'title':'Salida de demostración','date':today,'minutes':120,'distance_km':52,'metrics':{'tss':80}},{'id':2,'title':'Rodillo de demostración','date':today,'minutes':60,'distance_km':20,'metrics':{'tss':43}}];
+    }else if(tab==2){
+      entries=[{'id':1,'title':'Rodillo (ejemplo)','date':today,'minutes':60,'description':'Sesión ficticia, no es una recomendación.','completed':false}];
+    }else if(tab==4){
+      entries=[{'id':1,'title':'Salida de club (ejemplo)','date':today,'distance_km':65,'attendance':8,'joined':false,'notes':'Evento ficticio.'}];
+    }
+  }
+  void enterDemo(){
+    setState((){demo=true;tab=0;error=null;question.clear();coach='';loadDemo();});
+  }
   Future<void> load()async{
+    if(demo){loadDemo();return;}
     if(tab==0){dashboard=Map<String,dynamic>.from(await api.call('dashboard/'));}
     else if(paths[tab].isNotEmpty){entries=List<dynamic>.from(await api.call(paths[tab]));}
   }
   Future<void> logout()=>run(()async{
-    await api.call('logout/',method:'POST');
+    if(!demo) await api.call('logout/',method:'POST');
+    demo=false;
     api.token='';dashboard={};entries=[];coach='';question.clear();tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
@@ -73,7 +91,7 @@ class _ClubHomeState extends State<ClubHome> {
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height:8),const Text('Últimos 7 días'),
-      GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),childAspectRatio:1.55,children:[
+      GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisExtent:142,children:[
         card('FTP','${p['ftp']??'—'} W','Perfil'),
         card('Tiempo','${w['minutes']??0} min','Entrenamiento'),
         card('Distancia','${w['distance_km']??0} km','Registrada'),
@@ -81,7 +99,7 @@ class _ClubHomeState extends State<ClubHome> {
       ]),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
-      const SizedBox(height:12),OutlinedButton.icon(onPressed:busy?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
+      const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
       const SizedBox(height:12),const Text('Garmin y ChatGPT: integración real pendiente. No introduzcas credenciales externas.')
     ]);
   }
@@ -102,24 +120,25 @@ class _ClubHomeState extends State<ClubHome> {
     if(ok==true)await run(()async{await api.call(paths[tab],method:'POST',body:body);await load();});
   }
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir'))]),
+    Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
-    for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?'${e['date']} · ${e['minutes']} min · ${e['distance_km']} km\nTSS: ${e['metrics']?['tss']??'No disponible'}':tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?'${e['date']} · ${e['minutes']} min · ${e['distance_km']} km\nTSS: ${e['metrics']?['tss']??'No disponible'}':tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
   Widget coachPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),
     const Text('Versión experimental: prepara un contexto con tus datos. No llama todavía a ChatGPT ni genera consejos automáticos.'),
     const SizedBox(height:12),field(question,'Pregunta para el entrenador'),const SizedBox(height:12),
-    FilledButton(onPressed:busy?null:()=>run(()async{final r=await api.call('coach-context/',method:'POST',body:{'question':question.text});coach=const JsonEncoder.withIndent('  ').convert(r);}),child:const Text('Preparar contexto')),
-    if(coach.isNotEmpty)...[const SizedBox(height:16),const Text('Contiene datos deportivos personales. Revisa antes de compartir.'),OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:coach)),icon:const Icon(Icons.copy),label:const Text('Copiar contexto')),SelectableText(coach)]
+    FilledButton(onPressed:busy?null:()=>run(()async{final r=demo?{'mode':'demo','question':question.text,'notice':'Datos ficticios; no se ha consultado ninguna IA.'}:await api.call('coach-context/',method:'POST',body:{'question':question.text});coach=const JsonEncoder.withIndent('  ').convert(r);}),child:const Text('Preparar contexto')),
+    if(coach.isNotEmpty)...[const SizedBox(height:16),Text(demo?'Contexto de ejemplo sin datos reales.':'Contiene datos deportivos personales. Revisa antes de compartir.'),OutlinedButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:coach)),icon:const Icon(Icons.copy),label:const Text('Copiar contexto')),SelectableText(coach)]
   ]);
   @override Widget build(BuildContext context){
-    final logged=api.token.isNotEmpty;
-    return Scaffold(appBar:AppBar(title:const Text('Ciclismo IA'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
+    final logged=demo||api.token.isNotEmpty;
+    return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
       body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
+        if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
-        if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar'))]
+        if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))]
         else if(tab==0)home() else if(tab==3)coachPage() else feed()
       ])),
       bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;entries=[];await load();}),destinations:const [
