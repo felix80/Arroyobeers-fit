@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord, Competition
+from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord, Competition, SeasonBlock
 from .metrics import activity_metrics, effective_ftp
 from .workout_fit import validate_steps
 
@@ -41,6 +41,8 @@ class ActivitySerializer(serializers.ModelSerializer):
         fields=["id","title","date","minutes","distance_km","elevation_m","normalized_power","ftp_at_activity","avg_hr","avg_power","avg_cadence","duration_seconds","started_at","source","metrics","effective_ftp"]
         read_only_fields=["source","duration_seconds","started_at"]
     def validate(self,attrs):
+        if self.instance and "date" in attrs and attrs["date"]!=self.instance.date and Workout.objects.filter(linked_activity=self.instance).exists():
+            raise serializers.ValidationError("Desvincula primero la actividad de la sesión planificada.")
         if self.instance and self.instance.source in ("fit","garmin"):
             changed=[key for key,value in attrs.items() if key not in ("title","ftp_at_activity") and getattr(self.instance,key)!=value]
             if changed:
@@ -49,12 +51,18 @@ class ActivitySerializer(serializers.ModelSerializer):
     def get_metrics(self,obj): return activity_metrics(obj)
 
 class WorkoutSerializer(serializers.ModelSerializer):
+    linked_activity = serializers.PrimaryKeyRelatedField(read_only=True)
+    linked_minutes = serializers.SerializerMethodField()
+    def get_linked_minutes(self,obj):
+        return obj.linked_activity.minutes if obj.linked_activity_id else None
     class Meta:
         model=Workout
-        fields=["id","title","date","minutes","description","completed","steps","actual_minutes","rpe","feedback"]
+        fields=["id","title","date","minutes","description","completed","steps","actual_minutes","rpe","feedback","linked_activity","linked_minutes"]
     def validate(self,attrs):
         minutes=attrs.get("minutes",self.instance.minutes if self.instance else None)
         steps=attrs.get("steps",self.instance.steps if self.instance else [])
+        if self.instance and self.instance.linked_activity_id and attrs.get("date",self.instance.date)!=self.instance.date:
+            raise serializers.ValidationError("Desvincula primero la actividad asociada.")
         validate_steps(steps,minutes)
         return attrs
 
@@ -96,3 +104,19 @@ class CompetitionSerializer(serializers.ModelSerializer):
     class Meta:
         model=Competition
         fields=["id","title","date","discipline","distance_km","elevation_m","priority","notes"]
+
+class SeasonBlockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=SeasonBlock
+        fields=["id","title","start","end","focus","weekly_minutes","notes"]
+    def validate(self,attrs):
+        from datetime import timedelta
+        start=attrs.get("start",getattr(self.instance,"start",None))
+        end=attrs.get("end",getattr(self.instance,"end",None))
+        if end<start or end-start>timedelta(days=365):
+            raise serializers.ValidationError("Fechas ordenadas y bloque de hasta 366 días.")
+        qs=SeasonBlock.objects.filter(user=self.context["request"].user,start__lte=end,end__gte=start)
+        if self.instance: qs=qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("El bloque se solapa con otro existente.")
+        return attrs

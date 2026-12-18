@@ -56,6 +56,7 @@ class Workout(models.Model):
     completed = models.BooleanField(default=False)
     steps = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=timezone.now,editable=False)
+    linked_activity = models.OneToOneField(Activity,null=True,blank=True,on_delete=models.SET_NULL,related_name="planned_workout")
     actual_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1),MaxValueValidator(1440)])
     rpe = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(0),MaxValueValidator(10)])
     feedback = models.TextField(blank=True, max_length=1000)
@@ -113,3 +114,15 @@ class Competition(models.Model):
     notes = models.TextField(blank=True, max_length=1000)
     class Meta:
         ordering = ["date","id"]
+
+class SeasonBlock(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    title = models.CharField(max_length=150)
+    start = models.DateField()
+    end = models.DateField()
+    focus = models.CharField(max_length=16,choices=[("base","Base"),("build","Desarrollo"),("specific","Específico"),("taper","Puesta a punto"),("recovery","Recuperación"),("other","Otro")])
+    weekly_minutes = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(2400)])
+    notes = models.TextField(blank=True,max_length=1000)
+    class Meta:
+        ordering = ["start","id"]
+        constraints = [models.CheckConstraint(condition=models.Q(end__gte=models.F("start")),name="season_block_ordered_dates")]

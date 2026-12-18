@@ -10,8 +10,8 @@ from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition
-from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock
+from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer
 from .metrics import summarize, performance
 from .heart_rate import user_hr_metrics
 from .workout_fit import encode_workout
@@ -45,6 +45,9 @@ def dashboard(request):
 class OwnedViewSet(viewsets.ModelViewSet):
     def get_queryset(self): return self.serializer_class.Meta.model.objects.filter(user=self.request.user)
     def perform_create(self,serializer): serializer.save(user=self.request.user)
+
+class SeasonBlocks(OwnedViewSet):
+    serializer_class=SeasonBlockSerializer
 
 class Competitions(OwnedViewSet):
     serializer_class=CompetitionSerializer
@@ -81,6 +84,34 @@ class Activities(OwnedViewSet):
 
 class Workouts(OwnedViewSet):
     serializer_class=WorkoutSerializer
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("linked_activity")
+
+    @action(detail=True,methods=["post"],url_path="link-activity")
+    def link_activity(self,request,pk=None):
+        workout=self.get_object()
+        if not isinstance(request.data,dict) or set(request.data)!={"activity_id"}:
+            return Response({"detail":"Indica activity_id o null para desvincular."},status=400)
+        key=request.data["activity_id"]
+        if key is not None and (type(key) is not int or key<=0):
+            return Response({"detail":"Identificador inválido."},status=400)
+        try:
+            with transaction.atomic():
+                workout=Workout.objects.select_for_update().get(pk=workout.pk,user=request.user)
+                if key is not None:
+                    activity=Activity.objects.select_for_update().filter(pk=key,user=request.user,date=workout.date,date__lte=timezone.localdate()).first()
+                    if not activity:
+                        return Response({"detail":"No hay actividad propia de esa fecha."},status=400)
+                    if Workout.objects.filter(linked_activity=activity).exclude(pk=workout.pk).exists():
+                        return Response({"detail":"Actividad ya vinculada a otra sesión."},status=409)
+                    workout.linked_activity=activity
+                else:
+                    workout.linked_activity=None
+                workout.save(update_fields=["linked_activity"])
+        except IntegrityError:
+            return Response({"detail":"Actividad ya vinculada."},status=409)
+        return Response(self.get_serializer(workout).data)
 
     @action(detail=True,methods=["get"],url_path="fit")
     def fit(self,request,pk=None):
@@ -158,7 +189,9 @@ def performance_dashboard(request):
     result=performance(activities,history,today,days)
     result["heart_rate"]=user_hr_metrics(request.user,activities,today,days)
     start=today-timezone.timedelta(days=days-1)
-    planned=Workout.objects.filter(user=request.user,date__range=(start,today))
+    planned=Workout.objects.filter(user=request.user,date__range=(start,today)).select_related("linked_activity")
+    from .calendar import calendar_summary
+    result["adherence"]=calendar_summary(list(planned),[a for a in activities if a.date>=start],today)
     result["plan_comparison"]={"planned_minutes":sum(w.minutes for w in planned),
                                "planned_sessions":len(planned),"confirmed_completed":sum(w.completed for w in planned),
                                "recorded_minutes":result["summary"]["minutes"],"recorded_sessions":result["summary"]["activities"],
@@ -179,3 +212,30 @@ def hr_thresholds(request):
         data=serializer.validated_data
         HRThresholdRecord.objects.update_or_create(user=request.user,date=data["date"],defaults={"vt1_bpm":data["vt1_bpm"],"vt2_bpm":data["vt2_bpm"]})
     return Response(HRThresholdSerializer(HRThresholdRecord.objects.filter(user=request.user),many=True).data)
+
+@api_view(["GET"])
+def training_calendar(request):
+    from datetime import date
+    from .calendar import calendar_summary
+    try:
+        start=date.fromisoformat(request.query_params["start"])
+        end=date.fromisoformat(request.query_params["end"])
+        if not 0<=(end-start).days<=41:
+            raise ValueError()
+    except (KeyError,ValueError,TypeError):
+        return Response({"detail":"Indica start y end ISO, hasta 42 días inclusive."},status=400)
+    today=timezone.localdate()
+    workouts=list(Workout.objects.filter(user=request.user,date__range=(start,end)).select_related("linked_activity"))
+    activities=list(Activity.objects.filter(user=request.user,date__range=(start,end)).defer("power_summary","heart_rate_summary"))
+    competitions=Competition.objects.filter(user=request.user,date__range=(start,end))
+    blocks=SeasonBlock.objects.filter(user=request.user,start__lte=end,end__gte=start)
+    profile=Profile.objects.filter(user=request.user).first()
+    return Response({
+        "start":str(start),"end":str(end),"today":str(today),
+        "workouts":WorkoutSerializer(workouts,many=True).data,
+        "activities":[{"id":a.pk,"date":str(a.date),"title":a.title,"minutes":a.minutes,"source":a.source,"distance_km":a.distance_km} for a in activities],
+        "competitions":CompetitionSerializer(competitions,many=True).data,
+        "blocks":SeasonBlockSerializer(blocks,many=True).data,
+        "rest_days":profile.rest_days if profile else [],
+        "summary":calendar_summary(workouts,activities,today),
+    })

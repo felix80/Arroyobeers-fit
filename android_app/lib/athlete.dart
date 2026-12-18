@@ -26,6 +26,9 @@ class _AthleteDialogState extends State<AthleteDialog> {
       values['date']??=DateTime.now().toIso8601String().substring(0,10);
       values['discipline']??='mtb';values['priority']??='B';
     }
+    if(widget.kind=='season'){
+      values['start']??=DateTime.now().toIso8601String().substring(0,10);values['end']??=values['start'];values['focus']??='base';
+    }
     if(widget.kind=='profile'){
       values['experience']??='unknown';values['intensity_preference']??='unknown';
       final limits=Map.from(values['daily_limits']??{});
@@ -45,7 +48,7 @@ class _AthleteDialogState extends State<AthleteDialog> {
         if(t.isEmpty)return mandatory?'Campo obligatorio':null;
         if(integer&&int.tryParse(t)==null)return 'Introduce un entero';
         if(decimal){final n=double.tryParse(t.replaceAll(',','.'));if(n==null||!n.isFinite)return 'Introduce un número válido';}
-        if(key=='date'&&(!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(t)||DateTime.tryParse(t)?.toIso8601String().substring(0,10)!=t))return 'Fecha AAAA-MM-DD válida';
+        if(['date','start','end'].contains(key)&&(!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(t)||DateTime.tryParse(t)?.toIso8601String().substring(0,10)!=t))return 'Fecha AAAA-MM-DD válida';
         return null;
       },
       onSaved:(s){
@@ -73,6 +76,8 @@ class _AthleteDialogState extends State<AthleteDialog> {
       }
       values['rest_days']=rest.toList()..sort();values['daily_limits']=limits;
       Navigator.pop(context,{for(final key in ['ftp','weekly_hours','goals','availability','age','weight_kg','experience','has_power','has_hr','has_trainer','intensity_preference','max_hr','resting_hr','rest_days','daily_limits'])key:values[key]});
+    }else if(widget.kind=='season'){
+      Navigator.pop(context,{for(final key in ['title','start','end','focus','weekly_minutes','notes'])key:values[key]});
     }else if(widget.kind=='competition'){
       Navigator.pop(context,{for(final key in ['title','date','discipline','distance_km','elevation_m','priority','notes'])key:values[key]});
     }else{
@@ -80,7 +85,7 @@ class _AthleteDialogState extends State<AthleteDialog> {
     }
   }
   @override Widget build(BuildContext context)=>AlertDialog(
-    title:Text(widget.kind=='profile'?'Perfil deportivo':widget.kind=='competition'?'Competición personal':'Sensaciones de la sesión'),
+    title:Text(widget.kind=='profile'?'Perfil deportivo':widget.kind=='competition'?'Competición personal':widget.kind=='season'?'Bloque de temporada':'Sensaciones de la sesión'),
     content:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       if(widget.kind=='profile')...[
         const Text('Los valores desconocidos pueden quedar vacíos. El FTP histórico y los umbrales se registran desde Rendimiento.'),
@@ -93,6 +98,9 @@ class _AthleteDialogState extends State<AthleteDialog> {
         const Text('Descanso semanal'),Wrap(spacing:4,children:[for(var i=0;i<7;i++)FilterChip(label:Text(weekdays[i].substring(0,2)),selected:rest.contains(i),onSelected:(v)=>setState((){if(v){rest.add(i);}else{rest.remove(i);}}))]),
         const SizedBox(height:8),const Text('Máximo de minutos por día (vacío = sin indicar)'),
         for(var i=0;i<7;i++)input('day$i',weekdays[i],integer:true,disabled:rest.contains(i)),
+      ]else if(widget.kind=='season')...[
+        input('title','Nombre',mandatory:true,maxLength:150),input('start','Inicio AAAA-MM-DD',mandatory:true),input('end','Fin AAAA-MM-DD',mandatory:true),
+        select('focus','Objetivo del bloque',{'base':'Base','build':'Desarrollo','specific':'Específico','taper':'Puesta a punto','recovery':'Recuperación','other':'Otro'}),input('weekly_minutes','Minutos semanales orientativos',integer:true),input('notes','Notas',maxLength:1000),
       ]else if(widget.kind=='competition')...[
         input('title','Nombre',mandatory:true,maxLength:150),input('date','Fecha AAAA-MM-DD',mandatory:true),
         select('discipline','Modalidad',disciplines),input('distance_km','Distancia km',decimal:true),input('elevation_m','Desnivel positivo m',integer:true),
