@@ -262,7 +262,7 @@ class _ClubHomeState extends State<ClubHome> {
       for(final step in e['steps']??[]) Text(stepText(step)),
       Wrap(spacing:8,runSpacing:8,children:[
         OutlinedButton(onPressed:busy||demo?null:()=>editSteps(e),child:const Text('Editar pasos')),
-        FilledButton.icon(onPressed:busy||demo||(e['steps']??[]).isEmpty?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Guardar FIT')),
+        FilledButton.icon(key:ValueKey('save-fit-${e['id']}'),onPressed:busy||demo||(e['steps']??[]).isEmpty?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Guardar FIT')),
       ])
     ])),
   ])));
