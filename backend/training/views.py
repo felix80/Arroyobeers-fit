@@ -10,8 +10,8 @@ from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord
-from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition
+from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer
 from .metrics import summarize, performance
 from .heart_rate import user_hr_metrics
 from .workout_fit import encode_workout
@@ -45,6 +45,9 @@ def dashboard(request):
 class OwnedViewSet(viewsets.ModelViewSet):
     def get_queryset(self): return self.serializer_class.Meta.model.objects.filter(user=self.request.user)
     def perform_create(self,serializer): serializer.save(user=self.request.user)
+
+class Competitions(OwnedViewSet):
+    serializer_class=CompetitionSerializer
 
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
@@ -164,6 +167,7 @@ def performance_dashboard(request):
     result["calendar"]=sorted([
         *[{"date":w.date.isoformat(),"title":w.title,"kind":"workout","completed":w.completed} for w in Workout.objects.filter(user=request.user,date__range=(today,end))],
         *[{"date":e.date.isoformat(),"title":e.title,"kind":"event"} for e in Event.objects.filter(participants=request.user,date__range=(today,end))],
+        *[{"date":e.date.isoformat(),"title":e.title,"kind":"competition"} for e in Competition.objects.filter(user=request.user,date__range=(today,end))],
     ],key=lambda x:x["date"])
     return Response(result)
 

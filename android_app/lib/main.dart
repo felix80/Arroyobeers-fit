@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'performance.dart';
+import 'athlete.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,6 +70,8 @@ class _ClubHomeState extends State<ClubHome> {
   List<dynamic> entries=[];
   String coach='';
   bool showingPerformance=false;
+  bool showingCompetitions=false;
+  List<dynamic> competitions=[];
   int performanceDays=30;
   Map<String,dynamic> performanceData={};
   final names=['Inicio','Actividad','Plan','Entrenador','Club'];
@@ -111,7 +114,7 @@ class _ClubHomeState extends State<ClubHome> {
   }
   Future<void> logout()=>run(()async{
     if(!demo) await api.call('logout/',method:'POST');
-    demo=false;showingPerformance=false;performanceData={};
+    demo=false;showingPerformance=false;showingCompetitions=false;competitions=[];performanceData={};
     api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
@@ -157,7 +160,7 @@ class _ClubHomeState extends State<ClubHome> {
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height:8),const Text('Últimos 7 días'),
       LayoutBuilder(builder:(context,constraints)=>Wrap(spacing:8,runSpacing:8,children:[for(final tile in [
-        card('FTP','${p['ftp']??'—'} W','Perfil'),
+        card('FTP',p['ftp']==null?'—':'${p['ftp']} W','Perfil (no histórico)'),
         card('Tiempo','${w['minutes']??0} min','Entrenamiento'),
         card('Distancia','${w['distance_km']??0} km','Registrada'),
         card('Carga TSS','${w['tss_known']??'—'}','${w['tss_coverage']??0}/${w['activities']??0} sesiones'),
@@ -170,13 +173,39 @@ class _ClubHomeState extends State<ClubHome> {
     ]);
   }
   Future<void> editProfile()async{
-    final p=dashboard['profile']??{};
-    final ftp=TextEditingController(text:'${p['ftp']??230}'), goals=TextEditingController(text:p['goals']??''), weekly=TextEditingController(text:'${p['weekly_hours']??7}'), availability=TextEditingController(text:p['availability']??'');
-    final save=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Perfil deportivo'),content:SingleChildScrollView(child:Column(children:[field(ftp,'FTP (W)'),const SizedBox(height:8),field(weekly,'Horas semanales'),const SizedBox(height:8),field(goals,'Objetivos'),const SizedBox(height:8),field(availability,'Disponibilidad')])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
-    final body={'ftp':int.tryParse(ftp.text),'weekly_hours':weekly.text,'goals':goals.text,'availability':availability.text};
-    for(final c in [ftp,goals,weekly,availability]){c.dispose();}
-    if(save==true) await run(()async{await api.call('profile/',method:'PATCH',body:body);await load();});
+    final body=await athleteDialog(context,Map.from(dashboard['profile']??{}),'profile');
+    if(body!=null&&mounted)await run(()async{await api.call('profile/',method:'PATCH',body:body);coach='';await load();});
   }
+  Future<void> openCompetitions()=>run(()async{
+    competitions=demo?[{'id':1,'title':'Competición de ejemplo','date':DateTime.now().toIso8601String().substring(0,10),'discipline':'mtb','distance_km':70,'elevation_m':1500,'priority':'A','notes':'Datos ficticios.'}]:List<dynamic>.from(await api.call('competitions/'));
+    showingCompetitions=true;
+  });
+  Future<void> editCompetition([Map? row])async{
+    final body=await athleteDialog(context,row??{},'competition');
+    if(body!=null&&mounted)await run(()async{
+      await api.call(row==null?'competitions/':'competitions/${row['id']}/',method:row==null?'POST':'PATCH',body:body);
+      competitions=List<dynamic>.from(await api.call('competitions/'));coach='';
+    });
+  }
+  Future<void> deleteCompetition(Map row)async{
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Eliminar competición'),content:Text('¿Eliminar ${row['title']} de tus objetivos?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
+    if(ok==true&&mounted)await run(()async{await api.call('competitions/${row['id']}/',method:'DELETE');competitions=List<dynamic>.from(await api.call('competitions/'));coach='';});
+  }
+  Future<void> editFeedback(Map row)async{
+    final body=await athleteDialog(context,row,'feedback');
+    if(body!=null&&mounted)await run(()async{await api.call('workouts/${row['id']}/',method:'PATCH',body:body);coach='';await load();});
+  }
+  Widget competitionPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    TextButton.icon(onPressed:busy?null:()=>setState(()=>showingCompetitions=false),icon:const Icon(Icons.arrow_back),label:const Text('Volver a Plan')),
+    Text('Mis competiciones',style:Theme.of(context).textTheme.headlineMedium),
+    const Text('Objetivos privados, distintos de las salidas del club.'),
+    FilledButton.icon(key:const ValueKey('new-competition'),onPressed:busy||demo?null:()=>editCompetition(),icon:const Icon(Icons.add),label:const Text('Añadir competición')),
+    if(competitions.isEmpty)const Text('Todavía no tienes competiciones.'),
+    for(final e in competitions)Card(child:ListTile(
+      leading:const Icon(Icons.flag_outlined),title:Text(e['title']),
+      subtitle:Text("${e['date']} · ${disciplines[e['discipline']]??e['discipline']} · Prioridad ${e['priority']}\n${e['distance_km']??'—'} km · ${e['elevation_m']??'—'} m+\n${e['notes']??''}"),
+      trailing:PopupMenuButton<String>(enabled:!busy&&!demo,onSelected:(v){if(v=='edit'){editCompetition(e);}else{deleteCompetition(e);}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))]))),
+  ]);
   Future<void> addEntry() async{
     final title=TextEditingController(), mins=TextEditingController(text:'60'), date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10)), note=TextEditingController(), dist=TextEditingController(text:'0'), np=TextEditingController(), ftp=TextEditingController();
     final activity=tab==1;
@@ -260,14 +289,18 @@ class _ClubHomeState extends State<ClubHome> {
       trailing:Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();}))),
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       for(final step in e['steps']??[]) Text(stepText(step)),
+      if(e['actual_minutes']!=null||e['rpe']!=null)Text('Declarado: ${e['actual_minutes']??'—'} min · RPE ${e['rpe']??'—'}/10'),
+      if((e['feedback']??'').isNotEmpty)Text(e['feedback']),
       Wrap(spacing:8,runSpacing:8,children:[
         OutlinedButton(onPressed:busy||demo?null:()=>editSteps(e),child:const Text('Editar pasos')),
+        OutlinedButton(onPressed:busy||demo?null:()=>editFeedback(e),child:const Text('Sensaciones')),
         FilledButton.icon(key:ValueKey('save-fit-${e['id']}'),onPressed:busy||demo||(e['steps']??[]).isEmpty?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Guardar FIT')),
       ])
     ])),
   ])));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) OutlinedButton.icon(onPressed:busy||demo?null:importFit,icon:const Icon(Icons.upload_file),label:const Text('Importar FIT'))]),
+    if(tab==2)OutlinedButton.icon(onPressed:busy?null:openCompetitions,icon:const Icon(Icons.flag),label:const Text('Mis competiciones')),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
@@ -365,14 +398,14 @@ class _ClubHomeState extends State<ClubHome> {
   @override Widget build(BuildContext context){
     final logged=demo||api.token.isNotEmpty;
     return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
-      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance':'login'),padding:const EdgeInsets.all(16),children:[
+      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
         if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))]
-        else if(tab==0)home() else if(tab==3)coachPage() else feed()
+        else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2&&showingCompetitions)competitionPage() else feed()
       ])),
-      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;entries=[];await load();}),destinations:const [
+      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;showingCompetitions=false;entries=[];await load();}),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.chat_bubble_outline),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);
   }
 }

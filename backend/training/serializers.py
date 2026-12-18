@@ -1,12 +1,36 @@
 from rest_framework import serializers
-from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord
+from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord, Competition
 from .metrics import activity_metrics, effective_ftp
 from .workout_fit import validate_steps
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model=Profile
-        fields=["ftp","weekly_hours","goals","availability"]
+        fields=["ftp","weekly_hours","goals","availability","age","weight_kg","experience","has_power","has_hr","has_trainer","intensity_preference","max_hr","resting_hr","rest_days","daily_limits"]
+
+    def validate_rest_days(self,value):
+        if not isinstance(value,list) or any(type(day) is not int or not 0<=day<=6 for day in value) or len(set(value))!=len(value):
+            raise serializers.ValidationError("Días enteros únicos de 0 (lunes) a 6 (domingo).")
+        return sorted(value)
+
+    def validate_daily_limits(self,value):
+        if not isinstance(value,dict) or any(day not in "0123456" or len(day)!=1 or type(minutes) is not int or not 0<=minutes<=360 for day,minutes in value.items()):
+            raise serializers.ValidationError("Límites de 0 a 360 minutos por día.")
+        return value
+
+    def validate(self,attrs):
+        def current(key,default=None):
+            return attrs.get(key,getattr(self.instance,key,default))
+        maximum,resting=current("max_hr"),current("resting_hr")
+        if maximum is not None and resting is not None and maximum<=resting:
+            raise serializers.ValidationError("La FC máxima debe superar a la FC en reposo.")
+        if current("intensity_preference")=="power" and current("has_power") is False:
+            raise serializers.ValidationError("No puedes elegir potencia si has indicado que no dispones de medición.")
+        if current("intensity_preference")=="heart_rate" and current("has_hr") is False:
+            raise serializers.ValidationError("No puedes elegir pulso si has indicado que no dispones de pulsómetro.")
+        if any(current("daily_limits",{}).get(str(day),0)>0 for day in current("rest_days",[])):
+            raise serializers.ValidationError("Los días de descanso no pueden tener minutos disponibles.")
+        return attrs
 
 class ActivitySerializer(serializers.ModelSerializer):
     metrics=serializers.SerializerMethodField()
@@ -27,7 +51,7 @@ class ActivitySerializer(serializers.ModelSerializer):
 class WorkoutSerializer(serializers.ModelSerializer):
     class Meta:
         model=Workout
-        fields=["id","title","date","minutes","description","completed","steps"]
+        fields=["id","title","date","minutes","description","completed","steps","actual_minutes","rpe","feedback"]
     def validate(self,attrs):
         minutes=attrs.get("minutes",self.instance.minutes if self.instance else None)
         steps=attrs.get("steps",self.instance.steps if self.instance else [])
@@ -67,3 +91,8 @@ class HRThresholdSerializer(serializers.ModelSerializer):
         if attrs["date"]>timezone.localdate() or attrs["vt1_bpm"]>=attrs["vt2_bpm"]:
             raise serializers.ValidationError("Fecha futura o umbrales cardíacos desordenados.")
         return attrs
+
+class CompetitionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=Competition
+        fields=["id","title","date","discipline","distance_km","elevation_m","priority","notes"]

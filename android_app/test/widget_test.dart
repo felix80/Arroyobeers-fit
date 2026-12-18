@@ -39,6 +39,11 @@ void main(){
   final saveFit=find.byKey(const ValueKey('save-fit-1'));
   expect(saveFit,findsOneWidget);
   expect(tester.widget<FilledButton>(saveFit).onPressed,isNull);
+  await tester.ensureVisible(find.text('Mis competiciones'));
+  await tester.tap(find.text('Mis competiciones'));
+  await tester.pumpAndSettle();
+  expect(find.text('Competición de ejemplo'),findsOneWidget);
+  expect(tester.widget<FilledButton>(find.byKey(const ValueKey('new-competition'))).onPressed,isNull);
   await tester.tap(find.text('Club'));
   await tester.pumpAndSettle();
   expect(find.text('Salida de club (ejemplo)'),findsOneWidget);

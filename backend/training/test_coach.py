@@ -35,7 +35,7 @@ class CoachTests(TestCase):
         self.assertEqual(len(d["context"]["recent_activities"]),1)
         self.assertEqual(d["context"]["planned_sessions"],[])
         self.assertEqual(d["context"]["joined_events"][0]["distance_km"],70)
-        self.assertEqual(len(d["context"]["evidence"]),8)
+        self.assertEqual(len(d["context"]["evidence"]),10)
         text=d["prompt"]
         for private in ["123456789","GPS sensitive title","OTHERUSER","Secret race name","test_a","test_b"]:
             self.assertNotIn(private,text)

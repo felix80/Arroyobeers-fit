@@ -126,7 +126,7 @@ class PerformancePanel extends StatelessWidget {
       ]),
       section('Próximos 90 días',[
         if(calendar.isEmpty)const Text('Sin sesiones ni eventos apuntados.'),
-        for(final e in calendar) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(e['kind']=='event'?Icons.flag:Icons.directions_bike),
+        for(final e in calendar) ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(e['kind']=='workout'?Icons.directions_bike:Icons.flag),
           title:Text(display(e['title'])),subtitle:Text(display(e['date']))),
       ]),
     ]);

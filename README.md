@@ -159,3 +159,27 @@ Esta actualización no introduce cálculo de zonas de FC ni TRIMP: las actividad
 - **Plan → Guardar FIT** descarga un FIT de entrenamiento autenticado mediante HTTPS, abre el selector de archivos de Android y permite guardarlo. Encoder basado en [Garmin FIT Workout Files](https://developer.garmin.com/fit/file-types/workout/) y [Custom Target Values](https://developer.garmin.com/fit/cookbook/encoding-workout-files/): type workout, sport cycling, índices consecutivos, CRC, objetivos absolutos con offsets de 1000 W y 100 ppm según protocolo, nombre/hash e identidad estable para cada sesión. Las pruebas decodifican con fitdecode y comprueban identidad, duración, objetivos, privacidad y CRC. No es sincronización directa con Garmin Connect y aún requiere comprobar un dispositivo físico compatible (por ejemplo fēnix 6 por USB, carpeta Garmin/NewFiles si la admite; no se garantiza soporte de cada modelo).
 - Se compara volumen planificado y real en el intervalo seleccionado sin atribuir coincidencias automáticas. Los eventos y el calendario anterior se conservan.
 - Requiere migración 0005; respalda SQLite y detén el temporizador antes de actualizar. Reactívalo tras comprobación y migración. No expongas el servidor de pruebas por HTTP.
+
+## v0.8.0 — Perfil, competiciones y seguimiento
+
+- Inicio → Editar perfil: edad (piloto adulto), peso opcional, experiencia, equipamiento, preferencia de intensidad, FC máxima y en reposo conocidas, disponibilidad semanal, días de descanso y límites diarios. Un dato desconocido se deja vacío; el FTP histórico confirmado y los umbrales permanecen separados. No se modifican los perfiles existentes.
+- Plan → Mis competiciones: objetivos privados con fecha, distancia, desnivel, modalidad, prioridad A/B/C y notas. Se incluyen en Rendimiento (próximos 90 días) y en el contexto del entrenador (180 días, sin título ni nota de la competición). Las salidas Club siguen aparte.
+- Plan → Sensaciones: minutos declarados, RPE de 0 a 10 y comentarios. No implica asociación a Garmin ni que el entrenamiento haya sido completado. El contexto incluye anotaciones recientes y parámetros personales; revisar antes de compartir con ChatGPT.
+- Diez fichas científicas; se añaden [tapering](https://pubmed.ncbi.nlm.nih.gov/37163550/) y [perfil fisiológico XCO](https://doi.org/10.1186/s40798-026-00976-4). Son resúmenes con límites, no entrenamiento del modelo.
+- Actualización: detener temporizador Garmin, comprobar que no haya sincronización activa, respaldar SQLite de forma privada, cambiar a la rama develop/v0.8.0, ejecutar pruebas y migración 0006, comprobar el informe y reactivar. No iniciar servidor HTTP con datos reales.
+
+### Firma persistente para futuras instalaciones (pendiente de configurar por el propietario)
+
+La compilación automática sigue creando un APK debug de prueba. Para distribuir al club, usar únicamente el artefacto release firmado de una ejecución manual con `signed_release=true`. No se reutiliza el certificado debug efímero. Preparar una clave PKCS12 exclusiva en un equipo de confianza, fuera del repositorio, con alias `arroyobeers-fit`, contraseña robusta y copia cifrada de seguridad. Por ejemplo, con Java keytool y GitHub CLI instalados y autenticados:
+
+```bash
+umask 077
+mkdir -p ~/.config/arroyobeers-fit/signing
+keytool -genkeypair -storetype PKCS12 -keystore ~/.config/arroyobeers-fit/signing/club.p12 -alias arroyobeers-fit -keyalg RSA -keysize 3072 -validity 10000
+base64 -w 0 ~/.config/arroyobeers-fit/signing/club.p12 | gh secret set ANDROID_KEYSTORE_B64 -R felix80/Arroyobeers-fit
+gh secret set ANDROID_KEYSTORE_PASSWORD -R felix80/Arroyobeers-fit
+```
+
+Introducir la contraseña del almacén solo en la solicitud interactiva de GitHub CLI; no enviarla por chat o terminales compartidos. No volver a generar la clave si ya existe. Revisar el workflow y restringir quién puede modificar o ejecutar código con acceso a los secretos. [Documentación de firma Android](https://developer.android.com/studio/publish/app-signing) y [secretos GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+
+La primera instalación release requiere retirar el APK debug anterior (puede borrar datos locales, no los datos de la Raspberry). Conservar el certificado y el mismo applicationId para actualizar; nunca instalar un APK debug sobre el release. Release solo admite HTTPS para conexión. El camino de firma aún deberá verificarse con el secreto real y un dispositivo.

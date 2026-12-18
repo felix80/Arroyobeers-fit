@@ -5,10 +5,21 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Profile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    ftp = models.PositiveIntegerField(default=230, validators=[MinValueValidator(40),MaxValueValidator(700)])
+    ftp = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(40),MaxValueValidator(700)])
     weekly_hours = models.DecimalField(max_digits=4, decimal_places=1, default=7, validators=[MinValueValidator(0),MaxValueValidator(40)])
     goals = models.TextField(blank=True, max_length=4000)
     availability = models.TextField(blank=True, max_length=2000)
+    age = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(18),MaxValueValidator(100)])
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, validators=[MinValueValidator(25),MaxValueValidator(300)])
+    experience = models.CharField(max_length=16, default="unknown", choices=[("unknown","Sin indicar"),("beginner","Inicial"),("intermediate","Intermedia"),("advanced","Avanzada")])
+    has_power = models.BooleanField(null=True, blank=True)
+    has_hr = models.BooleanField(null=True, blank=True)
+    has_trainer = models.BooleanField(null=True, blank=True)
+    intensity_preference = models.CharField(max_length=16, default="unknown", choices=[("unknown","Sin indicar"),("power","Potencia"),("heart_rate","Pulso"),("rpe","Sensaciones")])
+    max_hr = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(30),MaxValueValidator(250)])
+    resting_hr = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(25),MaxValueValidator(200)])
+    rest_days = models.JSONField(default=list, blank=True)
+    daily_limits = models.JSONField(default=dict, blank=True)
 
 class Activity(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
@@ -45,6 +56,9 @@ class Workout(models.Model):
     completed = models.BooleanField(default=False)
     steps = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=timezone.now,editable=False)
+    actual_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1),MaxValueValidator(1440)])
+    rpe = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(0),MaxValueValidator(10)])
+    feedback = models.TextField(blank=True, max_length=1000)
     class Meta:
         ordering = ["date","id"]
 
@@ -85,3 +99,17 @@ class HRThresholdRecord(models.Model):
             models.UniqueConstraint(fields=["user","date"],name="unique_user_hr_threshold_date"),
             models.CheckConstraint(condition=models.Q(vt1_bpm__lt=models.F("vt2_bpm")),name="ordered_hr_thresholds"),
         ]
+
+
+class Competition(models.Model):
+    """Private athlete goal, independent of shared club events."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=150)
+    date = models.DateField()
+    discipline = models.CharField(max_length=16, choices=[("mtb","MTB"),("road","Carretera"),("gravel","Gravel"),("other","Otra")])
+    distance_km = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0.1),MaxValueValidator(2000)])
+    elevation_m = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(30000)])
+    priority = models.CharField(max_length=1, default="B", choices=[("A","Principal"),("B","Secundaria"),("C","Preparación")])
+    notes = models.TextField(blank=True, max_length=1000)
+    class Meta:
+        ordering = ["date","id"]
