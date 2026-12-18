@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Profile(models.Model):
@@ -23,6 +24,7 @@ class Activity(models.Model):
     avg_cadence = models.PositiveIntegerField(null=True,blank=True,validators=[MaxValueValidator(250)])
     duration_seconds = models.FloatField(null=True,blank=True,validators=[MinValueValidator(1),MaxValueValidator(86400)])
     started_at = models.DateTimeField(null=True,blank=True)
+    heart_rate_summary = models.JSONField(null=True, blank=True, editable=False)
     power_summary = models.JSONField(null=True, blank=True, editable=False)
     file_digest = models.CharField(max_length=64,null=True,blank=True,editable=False)
     garmin_activity_id = models.CharField(max_length=32,null=True,blank=True,editable=False)
@@ -41,6 +43,8 @@ class Workout(models.Model):
     minutes = models.PositiveIntegerField(validators=[MinValueValidator(1),MaxValueValidator(1440)])
     description = models.TextField(max_length=4000,blank=True)
     completed = models.BooleanField(default=False)
+    steps = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(default=timezone.now,editable=False)
     class Meta:
         ordering = ["date","id"]
 
@@ -68,3 +72,16 @@ class FTPRecord(models.Model):
     class Meta:
         ordering = ["date"]
         constraints = [models.UniqueConstraint(fields=["user", "date"], name="unique_user_ftp_date")]
+
+class HRThresholdRecord(models.Model):
+    """Athlete-confirmed cycling-specific first and second threshold HR."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    date = models.DateField()
+    vt1_bpm = models.PositiveIntegerField(validators=[MinValueValidator(30),MaxValueValidator(240)])
+    vt2_bpm = models.PositiveIntegerField(validators=[MinValueValidator(30),MaxValueValidator(240)])
+    class Meta:
+        ordering = ["date"]
+        constraints = [
+            models.UniqueConstraint(fields=["user","date"],name="unique_user_hr_threshold_date"),
+            models.CheckConstraint(condition=models.Q(vt1_bpm__lt=models.F("vt2_bpm")),name="ordered_hr_thresholds"),
+        ]

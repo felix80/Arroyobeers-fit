@@ -35,6 +35,8 @@ void main(){
   await tester.tap(find.text('Plan'));
   await tester.pumpAndSettle();
   expect(find.text('Rodillo (ejemplo)'),findsOneWidget);
+  expect(find.text('Guardar FIT'),findsOneWidget);
+  expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar FIT')).onPressed,isNull);
   await tester.tap(find.text('Club'));
   await tester.pumpAndSettle();
   expect(find.text('Salida de club (ejemplo)'),findsOneWidget);

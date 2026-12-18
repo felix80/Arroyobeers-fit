@@ -7,6 +7,7 @@ import struct
 import fitdecode
 from django.utils import timezone
 from .power import PowerAccumulator
+from .heart_rate import HeartRateAccumulator
 
 MAX_FIT_BYTES = 10 * 1024 * 1024
 
@@ -28,6 +29,7 @@ def decode_activity(raw):
     file_type = None
     headers = 0
     power = PowerAccumulator()
+    hr = HeartRateAccumulator()
     try:
         with fitdecode.FitReader(BytesIO(raw), check_crc=fitdecode.CrcCheck.RAISE,
                                  error_handling=fitdecode.ErrorHandling.RAISE) as reader:
@@ -40,8 +42,10 @@ def decode_activity(raw):
                     continue
                 if frame.name == "record":
                     power.add(frame.get_value("timestamp", fallback=None), frame.get_value("power", fallback=None))
+                    hr.add(frame.get_value("timestamp",fallback=None),frame.get_value("heart_rate",fallback=None))
                 elif frame.name == "event" and frame.get_value("event", fallback=None) == "timer":
                     power.timer(frame.get_value("event_type", fallback=None))
+                    hr.timer(frame.get_value("event_type",fallback=None))
                 elif frame.name == "file_id":
                     file_type = frame.get_value("type", fallback=None)
                 if frame.name == "session":
@@ -78,4 +82,5 @@ def decode_activity(raw):
         "file_digest":sha256(raw).hexdigest(),
         "source":"fit",
         "power_summary":power.summary(),
+        "heart_rate_summary":hr.summary(),
     }

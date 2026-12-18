@@ -15,17 +15,19 @@ def crc16(data):
             crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
     return crc
 
-def sample_fit(*, sport=2, power=True, multisession=False, file_type=4, seconds=3601, records=None):
+def sample_fit(*, sport=2, power=True, multisession=False, file_type=4, seconds=3601, records=None, hr_records=None):
     # FIT little-endian definition + data records, session message 18.
     def definition(local, global_id, fields):
         return bytes([0x40+local,0,0])+struct.pack("<HB",global_id,len(fields))+b"".join(bytes(field) for field in fields)
     data = definition(0,0,[(0,1,0)]) + bytes([0,file_type])
     epoch=datetime(1989,12,31,tzinfo=timezone.utc)
     start=int((datetime(2026,1,15,12,tzinfo=timezone.utc)-epoch).total_seconds())
-    if records:
-        data += definition(2,20,[(253,4,0x86),(7,2,0x84)])
-        for i,w in enumerate(records):
-            data += bytes([2])+struct.pack("<IH",start+i,w)
+    if records or hr_records:
+        records=records or [65535]*len(hr_records)
+        hr_records=hr_records or [255]*len(records)
+        data += definition(2,20,[(253,4,0x86),(7,2,0x84),(3,1,2)])
+        for i,(w,hr) in enumerate(zip(records,hr_records)):
+            data += bytes([2])+struct.pack("<IHB",start+i,w,hr)
     fields=[(2,4,0x86),(5,1,0),(6,1,0),(8,4,0x86),(9,4,0x86),(22,2,0x84),(16,1,2),(18,1,2)]
     values=struct.pack("<IBBIIHBB",start,sport,0,seconds*1000,2500000,420,145,85)
     if power:

@@ -1,6 +1,7 @@
 from rest_framework import serializers
-from .models import Profile, Activity, Workout, Event, Reference, FTPRecord
+from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord
 from .metrics import activity_metrics, effective_ftp
+from .workout_fit import validate_steps
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -26,7 +27,12 @@ class ActivitySerializer(serializers.ModelSerializer):
 class WorkoutSerializer(serializers.ModelSerializer):
     class Meta:
         model=Workout
-        fields=["id","title","date","minutes","description","completed"]
+        fields=["id","title","date","minutes","description","completed","steps"]
+    def validate(self,attrs):
+        minutes=attrs.get("minutes",self.instance.minutes if self.instance else None)
+        steps=attrs.get("steps",self.instance.steps if self.instance else [])
+        validate_steps(steps,minutes)
+        return attrs
 
 class EventSerializer(serializers.ModelSerializer):
     joined = serializers.SerializerMethodField()
@@ -51,3 +57,13 @@ class FTPRecordSerializer(serializers.ModelSerializer):
         if value > timezone.localdate():
             raise serializers.ValidationError("La fecha no puede ser futura.")
         return value
+
+class HRThresholdSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=HRThresholdRecord
+        fields=["date","vt1_bpm","vt2_bpm"]
+    def validate(self,attrs):
+        from django.utils import timezone
+        if attrs["date"]>timezone.localdate() or attrs["vt1_bpm"]>=attrs["vt2_bpm"]:
+            raise serializers.ValidationError("Fecha futura o umbrales cardíacos desordenados.")
+        return attrs

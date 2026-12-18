@@ -5,11 +5,12 @@ String display(dynamic value) => value == null ? '—' : value.toString();
 
 class PerformancePanel extends StatelessWidget {
   const PerformancePanel({super.key, required this.data, required this.days,
-    required this.onPeriod, required this.onFtp, required this.onBack});
+    required this.onPeriod, required this.onFtp, required this.onHr, required this.onBack});
   final Map<String,dynamic> data;
   final int days;
   final ValueChanged<int>? onPeriod;
   final VoidCallback? onFtp;
+  final VoidCallback? onHr;
   final VoidCallback onBack;
 
   Widget section(String title, List<Widget> children) => Card(
@@ -39,6 +40,9 @@ class PerformancePanel extends StatelessWidget {
     final calendar=List<Map>.from(data['calendar']??[]);
     final classified=(data['classified_samples']??0) as num;
     final colors=Theme.of(context).colorScheme;
+    final hr=data['heart_rate']??{};
+    final comparison=data['plan_comparison']??{};
+    final hrClassified=(hr['classified_seconds']??0) as num;
     const zoneNames=['Recuperación','Resistencia','Tempo','Umbral','VO₂ máx.','Anaeróbica','Neuromuscular'];
     const zoneColors=[Color(0xff87949b),Color(0xff4285b8),Color(0xff2e8962),Color(0xffba972c),Color(0xffdc823c),Color(0xffca5550),Color(0xff8953b3)];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -84,6 +88,20 @@ class PerformancePanel extends StatelessWidget {
               color:zoneColors[(zone['zone'] as int)-1],backgroundColor:colors.surfaceContainerHighest),
         ],
       ]),
+      section('Carga por frecuencia cardíaca',[
+        Text('TRIMP muestreado: ${display(hr['trimp_sampled'])}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.w600)),
+        Text('Cobertura de segundos clasificados: ${display(hr['coverage_percent'])}% · ${hr['sessions_classified']??0}/${hr['sessions']??0} sesiones'),
+        Text('Muestras de pulso: ${hr['sample_seconds']??0}'),
+        const Text('Carga parcial en tres zonas; no es TSS y no se extrapola a los datos ausentes.'),
+        for(final zone in hr['zones']??[])...[
+          const SizedBox(height:8),
+          Text('Z${zone['zone']} · ${zone['sample_seconds']==null?'—':'${((zone['sample_seconds'] as num)/60).toStringAsFixed(1)} min'}'),
+          LinearProgressIndicator(value:hrClassified>0?(zone['sample_seconds']??0)/hrClassified:0.0,color:zoneColors[(zone['zone'] as int)-1]),
+        ],
+        const SizedBox(height:12),
+        for(final record in hr['history']??[])Text('${record['date']} · ${record['vt1_bpm']} / ${record['vt2_bpm']} ppm'),
+        OutlinedButton.icon(onPressed:onHr,icon:const Icon(Icons.favorite_border),label:const Text('Registrar umbrales cardíacos')),
+      ]),
       section('Historial de FTP',[
         const Text('Registra el FTP real y su fecha de vigencia. No se aplica el FTP actual a fechas anteriores sin confirmación.'),
         for(final item in history.reversed) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${item['watts']} W'),trailing:Text(display(item['date']))),
@@ -99,6 +117,12 @@ class PerformancePanel extends StatelessWidget {
         ],
         for(final a in records.reversed) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(display(a['title'])),
           subtitle:Text('${a['date']} · ${display(a['avg_power'])} W · ${display(a['avg_hr'])} ppm\nNP ${display(a['normalized_power'])} W · IF ${display(a['if'])} · TSS ${display(a['tss'])}')),
+      ]),
+      section('Planificado y registrado',[
+        Text('Plan: ${comparison['planned_sessions']??0} sesiones · ${comparison['planned_minutes']??0} min'),
+        Text('Realizado en calendario: ${comparison['confirmed_completed']??0} sesiones marcadas'),
+        Text('Actividades registradas: ${comparison['recorded_sessions']??0} · ${comparison['recorded_minutes']??0} min'),
+        const Text('Volúmenes del periodo; no establece coincidencias automáticas entre sesiones y actividades.'),
       ]),
       section('Próximos 90 días',[
         if(calendar.isEmpty)const Text('Sin sesiones ni eventos apuntados.'),

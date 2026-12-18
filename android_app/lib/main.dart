@@ -29,6 +29,16 @@ class Api {
     if(response.statusCode<200||response.statusCode>=300)throw Exception(result['detail']??'No se pudo importar el FIT.');
     return Map<String,dynamic>.from(result);
   }
+  Future<bool> saveWorkoutFit(int id) async {
+    if(Uri.parse(base).scheme!='https')throw Exception('Se requiere HTTPS para descargar entrenamientos personales.');
+    final request=http.Request('GET',Uri.parse('$base/api/workouts/$id/fit/'))..followRedirects=false;
+    request.headers['Authorization']='Token $token';
+    final response=await http.Response.fromStream(await request.send().timeout(const Duration(seconds:30))).timeout(const Duration(seconds:30));
+    if(response.statusCode!=200)throw Exception('No se pudo generar el FIT: HTTP ${response.statusCode}.');
+    final name=RegExp(r'filename="([0-9]{8}-[a-f0-9]{8}[.]fit)"').firstMatch(response.headers['content-disposition']??'')?.group(1);
+    if(name==null||response.bodyBytes.length<14||response.bodyBytes.length>1048576||ascii.decode(response.bodyBytes.sublist(8,12),allowInvalid:true)!='.FIT')throw Exception('Respuesta FIT inválida.');
+    return await const MethodChannel('arroyobeers/external').invokeMethod<bool>('saveFit',{'name':name,'bytes':response.bodyBytes})??false;
+  }
   Future<dynamic> call(String path, {String method='GET', Map<String,dynamic>? body}) async {
     final req=http.Request(method,Uri.parse('$base/api/$path'));
     req.headers['Content-Type']='application/json';
@@ -124,8 +134,24 @@ class _ClubHomeState extends State<ClubHome> {
       performanceData=Map<String,dynamic>.from(await api.call('performance/?days=$performanceDays'));
     });
   }
+  Future<void> registerHr()async{
+    final date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10));
+    final vt1=TextEditingController(),vt2=TextEditingController();
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Umbrales cardíacos'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Registra pulsaciones conocidas en tus dos umbrales de ciclismo. No uses estimaciones por edad. Si solo conoces un umbral, deja esta configuración pendiente.'),
+        const SizedBox(height:12),field(date,'Vigentes desde AAAA-MM-DD'),const SizedBox(height:8),field(vt1,'Primer umbral (ppm)'),const SizedBox(height:8),field(vt2,'Segundo umbral (ppm)')])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
+    final body={'date':date.text,'vt1_bpm':int.tryParse(vt1.text),'vt2_bpm':int.tryParse(vt2.text)};
+    date.dispose();vt1.dispose();vt2.dispose();
+    if(confirmed==true)await run(()async{
+      await api.call('hr-thresholds/',method:'POST',body:body);
+      performanceData=Map<String,dynamic>.from(await api.call('performance/?days=$performanceDays'));
+    });
+  }
   Widget home(){
-    if(showingPerformance)return PerformancePanel(data:performanceData,days:performanceDays,onPeriod:busy?null:openPerformance,onFtp:busy||demo?null:registerFtp,onBack:()=>setState(()=>showingPerformance=false));
+    if(showingPerformance)return PerformancePanel(data:performanceData,days:performanceDays,onPeriod:busy?null:openPerformance,onFtp:busy||demo?null:registerFtp,onHr:busy||demo?null:registerHr,onBack:()=>setState(()=>showingPerformance=false));
     final p=dashboard['profile']??{},w=dashboard['week']??{},next=dashboard['next_workout'];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
@@ -200,10 +226,50 @@ class _ClubHomeState extends State<ClubHome> {
     if(e['source']=='garmin')details.add('Garmin Connect · Importación automática');
     return details.join('\n');
   }
+  String stepText(Map step){
+    final target=step['target'];
+    final unit=target=='power'?'W':'ppm';
+    final range=target=='open'?'Libre':'${step['low']}–${step['high']} $unit';
+    final seconds=step['seconds'] as int;
+    return '${seconds~/60}:${(seconds%60).toString().padLeft(2,'0')} · ${step['intensity']} · $range';
+  }
+  Future<void> editSteps(Map workout)async{
+    final raw=TextEditingController(text:const JsonEncoder.withIndent('  ').convert(workout['steps']??[]));
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Pasos del entrenamiento'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('Duración total: ${workout['minutes']} minutos. Pega la lista JSON de pasos confirmados. Un paso libre usa target open y low/high null.'),
+        const SizedBox(height:8),
+        TextField(controller:raw,minLines:4,maxLines:8,maxLength:15000,decoration:const InputDecoration(labelText:'Pasos JSON',border:OutlineInputBorder()))
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
+    final text=raw.text;raw.dispose();
+    if(ok==true)await run(()async{
+      final decoded=jsonDecode(text);
+      if(decoded is! List)throw Exception('Pega una lista JSON de pasos.');
+      await api.call('workouts/${workout['id']}/',method:'PATCH',body:{'steps':decoded});
+      await load();
+    });
+  }
+  Future<void> exportWorkout(Map workout)=>run(()async{
+    final saved=await api.saveWorkoutFit(workout['id'] as int);
+    if(saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('FIT guardado. Transfiérelo al Garmin compatible.')));
+  });
+  Widget workoutCard(Map e)=>Card(child:Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['minutes']} min\n${e['description']}'),
+      trailing:Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();}))),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      for(final step in e['steps']??[]) Text(stepText(step)),
+      Wrap(spacing:8,runSpacing:8,children:[
+        OutlinedButton(onPressed:busy||demo?null:()=>editSteps(e),child:const Text('Editar pasos')),
+        FilledButton.icon(onPressed:busy||demo||(e['steps']??[]).isEmpty?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Guardar FIT')),
+      ])
+    ])),
+  ])));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) OutlinedButton.icon(onPressed:busy||demo?null:importFit,icon:const Icon(Icons.upload_file),label:const Text('Importar FIT'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
-    for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
   ]);
   final coachQuestions=const {
     'review':'Analiza mi evolución de las últimas semanas y propón prioridades.',
@@ -291,7 +357,7 @@ class _ClubHomeState extends State<ClubHome> {
         Text('Duración total: ${planPreview!['minutes']} min'),
         for(final row in planPreview!['sessions']) Card(child:ListTile(
           title:Text(row['title']),
-          subtitle:Text('${row['date']} · ${row['minutes']} min\n${row['description']}\n${row['status']=='conflict'?'Conflicto: sesión existente':row['status']=='existing'?'Ya incluida':'Nueva sesión'}'))),
+          subtitle:Text('${row['date']} · ${row['minutes']} min\n${row['description']}\n${(row['steps']??[]).map((s)=>stepText(s)).join('\n')}\n${row['status']=='conflict'?'Conflicto: sesión existente':row['status']=='existing'?'Ya incluida':'Nueva sesión'}'))),
         FilledButton(onPressed:busy||planPreview!['has_conflicts']==true?null:acceptCoachPlan,child:const Text('Añadir al calendario')),
       ],
     ],

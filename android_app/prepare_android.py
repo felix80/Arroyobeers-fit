@@ -27,25 +27,76 @@ activity=root/"android/app/src/main/kotlin/org/ciclismoia/ciclismo_ia/MainActivi
 activity.write_text("""package org.ciclismoia.ciclismo_ia
 
 import android.content.Intent
+import android.app.Activity
 import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var saveResult: MethodChannel.Result? = null
+    private var saveBytes: ByteArray? = null
+    private val saveRequest = 4817
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arroyobeers/external").setMethodCallHandler { call, result ->
-            if (call.method != "openChatGPT") {
-                result.notImplemented()
-            } else {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/")))
-                    result.success(null)
-                } catch (e: Exception) {
-                    result.error("NO_BROWSER", "Abre ChatGPT manualmente.", null)
+            when (call.method) {
+                "openChatGPT" -> {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/")))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("NO_BROWSER", "Abre ChatGPT manualmente.", null)
+                    }
                 }
+                "saveFit" -> {
+                    val filename = call.argument<String>("name")
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (filename == null || !Regex("[0-9]{8}-[a-f0-9]{8}[.]fit").matches(filename) ||
+                        bytes == null || bytes.size !in 14..1048576 || saveResult != null) {
+                        result.error("INVALID_FIT", "No se puede guardar este archivo.", null)
+                    } else {
+                        saveResult = result
+                        saveBytes = bytes
+                        try {
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/octet-stream"
+                                putExtra(Intent.EXTRA_TITLE, filename)
+                            }
+                            startActivityForResult(intent, saveRequest)
+                        } catch (e: Exception) {
+                            saveResult = null
+                            saveBytes = null
+                            result.error("SAVE_FAILED", "No se pudo abrir el selector de archivos.", null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != saveRequest) return
+        val result = saveResult
+        val bytes = saveBytes
+        saveResult = null
+        saveBytes = null
+        if (result == null || bytes == null) return
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            result.success(false)
+            return
+        }
+        try {
+            val uri = data.data ?: throw IllegalStateException()
+            val stream = contentResolver.openOutputStream(uri) ?: throw IllegalStateException()
+            stream.use { it.write(bytes) }
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("SAVE_FAILED", "No se pudo escribir el FIT.", null)
         }
     }
 }

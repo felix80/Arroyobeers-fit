@@ -127,7 +127,7 @@ def unpack_fit(raw):
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
         raise GarminError("Archivo Garmin incompatible o corrupto.") from None
 
-def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
+def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False):
     """Repeat an overlapping window; existing ids and identical FITs are deduplicated."""
     if not 1<=days<=365 or not 1<=max_pages<=50:
         raise GarminError("Intervalo o límite de páginas incorrecto.")
@@ -136,6 +136,8 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
     result={"imported":0,"linked":0,"existing":0,"skipped":0}
     if backfill_power:
         result["enriched"]=0
+    if backfill_hr:
+        result["hr_enriched"]=0
     seen=set()
     offset=0
     for _ in range(max_pages):
@@ -151,7 +153,9 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
             seen.add(identity)
             existing=Activity.objects.filter(user=user,garmin_activity_id=identity).first()
             if existing is not None:
-                if backfill_power and existing.power_summary is None:
+                need_power=backfill_power and existing.power_summary is None
+                need_hr=backfill_hr and existing.heart_rate_summary is None
+                if need_power or need_hr:
                     try:
                         values=decode_activity(client.download(identity))
                     except FitImportError:
@@ -160,8 +164,12 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
                     if values["file_digest"] != existing.file_digest:
                         result["skipped"]+=1
                         continue
-                    Activity.objects.filter(pk=existing.pk,power_summary__isnull=True).update(power_summary=values["power_summary"])
-                    result["enriched"]+=1
+                    if need_power:
+                        Activity.objects.filter(pk=existing.pk,power_summary__isnull=True).update(power_summary=values["power_summary"])
+                        result["enriched"]+=1
+                    if need_hr:
+                        Activity.objects.filter(pk=existing.pk,heart_rate_summary__isnull=True).update(heart_rate_summary=values["heart_rate_summary"])
+                        result["hr_enriched"]+=1
                 result["existing"]+=1
                 continue
             raw=client.download(identity)
@@ -189,7 +197,8 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None):
                     activity.garmin_activity_id=identity
                     activity.source="garmin"
                     activity.power_summary=values["power_summary"]
-                    activity.save(update_fields=["garmin_activity_id","source","power_summary"])
+                    activity.heart_rate_summary=values["heart_rate_summary"]
+                    activity.save(update_fields=["garmin_activity_id","source","power_summary","heart_rate_summary"])
                     result["linked"]+=1
                 elif activity.garmin_activity_id==identity:
                     result["existing"]+=1

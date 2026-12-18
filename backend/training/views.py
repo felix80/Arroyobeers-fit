@@ -10,9 +10,12 @@ from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord
-from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord
+from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer
 from .metrics import summarize, performance
+from .heart_rate import user_hr_metrics
+from .workout_fit import encode_workout
+from django.http import HttpResponse
 from .coach import build_context, build_prompt, TASKS, parse_plan, inspect_plan, accept_plan
 
 class Login(ObtainAuthToken):
@@ -75,6 +78,14 @@ class Activities(OwnedViewSet):
 
 class Workouts(OwnedViewSet):
     serializer_class=WorkoutSerializer
+
+    @action(detail=True,methods=["get"],url_path="fit")
+    def fit(self,request,pk=None):
+        data,name=encode_workout(self.get_object())
+        response=HttpResponse(data,content_type="application/vnd.ant.fit")
+        response["Content-Disposition"]=f'attachment; filename="{name}"'
+        response["Cache-Control"]="private, no-store"
+        return response
 
 class Events(viewsets.ReadOnlyModelViewSet):
     queryset=Event.objects.all()
@@ -140,10 +151,27 @@ def performance_dashboard(request):
     # Limit history on low-memory hardware; one year is the import pilot maximum.
     activities=Activity.objects.filter(user=request.user,date__range=(today-timezone.timedelta(days=364),today)).order_by("date","id")
     history=FTPRecord.objects.filter(user=request.user,date__lte=today)
+    activities=list(activities)
     result=performance(activities,history,today,days)
+    result["heart_rate"]=user_hr_metrics(request.user,activities,today,days)
+    start=today-timezone.timedelta(days=days-1)
+    planned=Workout.objects.filter(user=request.user,date__range=(start,today))
+    result["plan_comparison"]={"planned_minutes":sum(w.minutes for w in planned),
+                               "planned_sessions":len(planned),"confirmed_completed":sum(w.completed for w in planned),
+                               "recorded_minutes":result["summary"]["minutes"],"recorded_sessions":result["summary"]["activities"],
+                               "notice":"Comparación de volumen por periodo; no implica que una actividad corresponda a una sesión planificada."}
     end=today+timezone.timedelta(days=90)
     result["calendar"]=sorted([
         *[{"date":w.date.isoformat(),"title":w.title,"kind":"workout","completed":w.completed} for w in Workout.objects.filter(user=request.user,date__range=(today,end))],
         *[{"date":e.date.isoformat(),"title":e.title,"kind":"event"} for e in Event.objects.filter(participants=request.user,date__range=(today,end))],
     ],key=lambda x:x["date"])
     return Response(result)
+
+@api_view(["GET","POST"])
+def hr_thresholds(request):
+    if request.method=="POST":
+        serializer=HRThresholdSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data=serializer.validated_data
+        HRThresholdRecord.objects.update_or_create(user=request.user,date=data["date"],defaults={"vt1_bpm":data["vt1_bpm"],"vt2_bpm":data["vt2_bpm"]})
+    return Response(HRThresholdSerializer(HRThresholdRecord.objects.filter(user=request.user),many=True).data)
