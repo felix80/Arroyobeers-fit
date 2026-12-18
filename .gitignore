@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+*.sqlite3
+staticfiles/
+.dart_tool/
+build/
+android_app/android/
+android_app/.idea/
+android_app/.metadata
+android_app/*.iml
+*.jks
+*.keystore
+local.properties
