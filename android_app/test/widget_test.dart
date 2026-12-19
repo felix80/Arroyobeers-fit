@@ -53,7 +53,7 @@ void main(){
   expect(find.text('Salida de demostración'),findsOneWidget);
   expect(find.text('Importar FIT'),findsNothing);
   expect(find.text('Añadir'),findsNothing);
-  expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Actualizar')).onPressed,isNull);
+  expect(tester.widget<FilledButton>(find.byKey(const ValueKey('update-garmin-history'))).onPressed,isNull);
   await tester.tap(find.text('Plan'));
   await tester.pumpAndSettle();
   expect(find.text('Rodillo (ejemplo)'),findsOneWidget);

@@ -479,7 +479,7 @@ class _ClubHomeState extends State<ClubHome> {
     ])),
   ])));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==2) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) FilledButton.icon(onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==2) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
     if(tab==1&&!demo)garminProgress(),
     if(tab==2)Wrap(spacing:8,runSpacing:4,children:[OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingCalendar=true),icon:const Icon(Icons.calendar_month),label:const Text('Calendario')),OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingSeason=true),icon:const Icon(Icons.timeline),label:const Text('Temporada')),OutlinedButton.icon(onPressed:busy?null:openCompetitions,icon:const Icon(Icons.flag),label:const Text('Mis competiciones'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),

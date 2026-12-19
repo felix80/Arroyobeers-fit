@@ -165,7 +165,7 @@ void main() {
     await tester.pump(const Duration(milliseconds:50));
     expect(requested,isTrue);
     expect(find.text('Sincronización solicitada'),findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Actualizar')).onPressed,isNull);
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('update-garmin-history'))).onPressed,isNull);
     completed=true;
     await tester.pump(const Duration(seconds:5));
     await tester.pumpAndSettle();
