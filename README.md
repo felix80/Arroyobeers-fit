@@ -28,7 +28,7 @@ flutter test
 flutter run
 flutter build apk --debug
 ```
-El APK de depuración usa HTTP solo para pruebas; la compilación no debug requiere HTTPS. El emulador Android accede al localhost del PC por http://10.0.2.2:8000. Un móvil físico usa la IP del PC. No se persisten tokens en el cliente inicial. Cerrar sesión revoca el token de la cuenta en el servidor (incluidas otras sesiones que usen ese token).
+El APK de depuración usa HTTP solo para pruebas; la compilación no debug requiere HTTPS. El emulador Android accede al localhost del PC por http://10.0.2.2:8000. Un móvil físico usa la IP del PC. Desde v0.14.0 Android puede guardar el token cifrado de una sesión HTTPS (no la contraseña). Cerrar sesión revoca el token de la cuenta en el servidor (incluidas otras sesiones que usen ese token).
 
 ## Raspberry Pi
 Identificar antes de instalar: `cat /proc/device-tree/model`, `free -h`, `lsblk`, `cat /etc/os-release`. El backend es compatible en principio con Linux ARM; comprobar Python, memoria y almacenamiento del dispositivo real. PostgreSQL es opcional en pruebas, previsto para producción. Configurar POSTGRES_HOST, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_PORT para utilizar PostgreSQL. Definir DJANGO_SECRET_KEY y DJANGO_ALLOWED_HOSTS. Despliegue público, proxy TLS, caducidad de tokens, backups cifrados, políticas de permisos y restauración están pendientes; runserver no es un servidor de producción.
@@ -232,3 +232,25 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - Diagnóstico de recursos y servicios, y últimos resultados de Garmin sin claves ni identificadores.
 - Gestión de socios por consola local (alta, listado, cambio de contraseña, baja lógica/reactivación), sin conceder privilegios ni acceso Garmin automático.
 - Sin cambios del APK ni nuevas migraciones. Ver [guía de mantenimiento](docs/MANTENIMIENTO_RASPBERRY.md). Las copias locales no están cifradas ni protegen del fallo de la microSD; todavía falta recuperación y respaldo externo en el equipo físico.
+
+
+## v0.14.0 — Sesión recordada y una sola copia automática
+
+- Dominio del club preconfigurado en Android; opción Mantener sesión iniciada
+  marcada inicialmente, desactivable para dispositivos compartidos.
+- Android Keystore (AES/GCM) y archivo privado fuera de las copias de Android
+  guardan únicamente el servidor HTTPS, usuario y token. No la contraseña.
+  La aplicación vuelve a validar el token al arrancar; no persiste datos
+  deportivos ni sesiones demo/HTTP. Un fallo de red conserva la sesión para
+  reintentar sin credenciales. Una respuesta 401 elimina la sesión.
+- Se conserva la caducidad de siete días en el servidor; cerrar sesión
+  borra el acceso local y solicita revocación en servidor. Si no hay red,
+  la revocación remota puede fallar. Un cambio de contraseña o baja revoca
+  el token. Usar el bloqueo de pantalla del móvil; una reinstalación puede
+  requerir autenticación de nuevo.
+- Una copia automática online: solo se purgan las anteriores al terminar
+  una nueva copia íntegra. Las copias manuales y de emergencia se mantienen.
+- No hay migraciones ni cambios en el router. Actualizar backend y APK.
+- Pruebas físicas pendientes: arranque en frío, pérdida de red, cierre de
+  sesión, revocación y sustitución de copias. Firma estable pendiente de
+  configurar los secretos privados del club.

@@ -94,11 +94,27 @@ def retained_backups(directory):
     return sorted(result, reverse=True)
 
 
-def prune_backups(directory, keep=7):
-    if not 1 <= keep <= 90:
-        raise ValueError("Retención entre 1 y 90 copias.")
-    for path in retained_backups(directory)[keep:]:
-        path.unlink()
+def save_latest_backup(source, directory):
+    """Serialize automatic snapshots and remove older ones only after success."""
+    import fcntl
+    directory = private_dir(directory)
+    # The lock stays in place; concurrent console and timer runs share it.
+    fd = os.open(directory / ".backup.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        private_file(directory / ".backup.lock")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        target = snapshot(source, directory)
+        for path in retained_backups(directory):
+            if path != target:
+                path.unlink()
+        dirfd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dirfd)
+        finally:
+            os.close(dirfd)
+        return target
+    finally:
+        os.close(fd)
 
 
 def backup_dir():

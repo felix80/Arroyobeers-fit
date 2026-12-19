@@ -1,8 +1,7 @@
-# Mantenimiento local de Arroyobeers-fit (v0.13.0)
+# Mantenimiento local de Arroyobeers-fit (v0.14.0)
 
 No se publica una interfaz de administración en Internet. El administrador
-opera por SSH/ConnectBot con su cuenta Linux. No se requieren cambios del APK
-v0.11.0 ni migraciones nuevas. Los comandos de mantenimiento privado requieren
+opera por SSH/ConnectBot con su cuenta Linux. No hay migraciones nuevas. Los comandos de mantenimiento privado requieren
 la configuración de producción original; conservar server.env y
 garmin-personal.json fuera de Git y nunca compartir credenciales.
 
@@ -20,8 +19,7 @@ python manage.py ops_report
 
 Usa SQLite Online Backup (https://www.sqlite.org/backup.html), verifica integridad
 y claves foráneas, y publica un único archivo privado de forma atómica.
-Puede ejecutarse con la API y Garmin en marcha. Guarda las siete copias
-automáticas más recientes en ~/backups-arroyobeers/automatic (0700).
+Puede ejecutarse con la API y Garmin en marcha. Conserva únicamente la última copia automática verificada en ~/backups-arroyobeers/automatic (0700).
 No borra archivos manuales, ni los de restauración de emergencia.
 No es una copia de otros archivos de configuración: no incluye claves Garmin,
 DuckDNS, Caddy ni la clave secreta de Django. Sí contiene los datos privados
@@ -31,8 +29,10 @@ Antes de invitar al club, guardar una copia cifrada en otro dispositivo,
 proteger y respaldar las configuraciones secretas por separado y probar la
 recuperación fuera de la Raspberry. No subir copias a GitHub.
 Revisar el espacio de disco periódicamente; si una copia falla, no se purgan
-las antiguas. La rotación conserva siete archivos, no garantiza siete días
-distintos si se ejecuta manualmente varias veces el mismo día.
+las antiguas. La eliminación de copias automáticas anteriores ocurre solo
+después de validar y publicar la nueva. Hace falta espacio temporal para dos
+copias; un fallo de disco durante la purga puede dejar más de una. No se
+borran copias manuales ni de emergencia, que requieren revisión separada.
 
 Instalación del servicio del usuario felix (03:30 hora local con hasta cinco
 minutos de retardo; si la Pi estuvo apagada, se recupera una ejecución omitida):

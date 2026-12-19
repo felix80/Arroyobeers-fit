@@ -1,3 +1,4 @@
+import 'session.dart';
 import 'coach_history.dart';
 import 'coach_reply.dart';
 import 'dart:convert';
@@ -24,13 +25,29 @@ class CyclingApp extends StatelessWidget {
 class Api {
   String base = '';
   String token = '';
+  Future<void> Function()? onUnauthorized;
+  final http.Client? client;
+  Api({this.client});
+  Future<http.StreamedResponse> send(http.BaseRequest request, Duration timeout) {
+    request.followRedirects=false;
+    return (client == null ? request.send() : client!.send(request)).timeout(timeout);
+  }
+  Future<void> checkSession(int status, String sentToken) async {
+    if(status==401 && sentToken.isNotEmpty && token==sentToken){
+      token='';
+      await onUnauthorized?.call();
+      throw const SessionExpired();
+    }
+  }
   Future<Map<String,dynamic>> importFit(String filePath,String? ftp) async {
     if(Uri.parse(base).scheme!='https')throw Exception('Importa datos reales únicamente con un servidor HTTPS.');
     final request=http.MultipartRequest('POST',Uri.parse('$base/api/activities/import-fit/'));
-    request.headers['Authorization']='Token $token';
+    final sentToken=token;
+    request.headers['Authorization']='Token $sentToken';
     if(ftp!=null&&ftp.isNotEmpty)request.fields['ftp_at_activity']=ftp;
     request.files.add(await http.MultipartFile.fromPath('file',filePath,filename:'activity.fit'));
-    final response=await http.Response.fromStream(await request.send().timeout(const Duration(seconds:60))).timeout(const Duration(seconds:60));
+    final response=await http.Response.fromStream(await send(request,const Duration(seconds:60))).timeout(const Duration(seconds:60));
+    await checkSession(response.statusCode,sentToken);
     final result=jsonDecode(utf8.decode(response.bodyBytes));
     if(response.statusCode<200||response.statusCode>=300)throw Exception(result['detail']??'No se pudo importar el FIT.');
     return Map<String,dynamic>.from(result);
@@ -38,8 +55,10 @@ class Api {
   Future<bool> saveWorkoutFit(int id) async {
     if(Uri.parse(base).scheme!='https')throw Exception('Se requiere HTTPS para descargar entrenamientos personales.');
     final request=http.Request('GET',Uri.parse('$base/api/workouts/$id/fit/'))..followRedirects=false;
-    request.headers['Authorization']='Token $token';
-    final response=await http.Response.fromStream(await request.send().timeout(const Duration(seconds:30))).timeout(const Duration(seconds:30));
+    final sentToken=token;
+    request.headers['Authorization']='Token $sentToken';
+    final response=await http.Response.fromStream(await send(request,const Duration(seconds:30))).timeout(const Duration(seconds:30));
+    await checkSession(response.statusCode,sentToken);
     if(response.statusCode!=200)throw Exception('No se pudo generar el FIT: HTTP ${response.statusCode}.');
     final name=RegExp(r'filename="([0-9]{8}-[a-f0-9]{8}[.]fit)"').firstMatch(response.headers['content-disposition']??'')?.group(1);
     if(name==null||response.bodyBytes.length<14||response.bodyBytes.length>1048576||ascii.decode(response.bodyBytes.sublist(8,12),allowInvalid:true)!='.FIT')throw Exception('Respuesta FIT inválida.');
@@ -48,20 +67,26 @@ class Api {
   Future<dynamic> call(String path, {String method='GET', Map<String,dynamic>? body}) async {
     final req=http.Request(method,Uri.parse('$base/api/$path'));
     req.headers['Content-Type']='application/json';
-    if(token.isNotEmpty) req.headers['Authorization']='Token $token';
+    final sentToken=token;
+    if(sentToken.isNotEmpty) req.headers['Authorization']='Token $sentToken';
     if(body!=null) req.body=jsonEncode(body);
-    final res=await http.Response.fromStream(await req.send().timeout(const Duration(seconds:15))).timeout(const Duration(seconds:15));
+    final res=await http.Response.fromStream(await send(req,const Duration(seconds:15))).timeout(const Duration(seconds:15));
+    await checkSession(res.statusCode,sentToken);
     if(res.statusCode<200 || res.statusCode>=300) throw Exception('HTTP ${res.statusCode}: ${utf8.decode(res.bodyBytes)}');
     return res.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
   }
 }
 class ClubHome extends StatefulWidget {
-  const ClubHome({super.key});
+  const ClubHome({super.key,this.client});
+  final http.Client? client;
   @override State<ClubHome> createState()=>_ClubHomeState();
 }
 class _ClubHomeState extends State<ClubHome> {
-  final api=Api();
-  final server=TextEditingController(text:kDebugMode ? 'http://10.0.2.2:8000' : 'https://');
+  late final api=Api(client:widget.client);
+  final sessionStore=SessionStore();
+  final server=TextEditingController(text:clubServer);
+  bool remember=true, restoring=true;
+  SavedSession? pendingSession;
   final username=TextEditingController(), password=TextEditingController();
   final question=TextEditingController(),feedback=TextEditingController(),planJson=TextEditingController();
   String coachTask='review';
@@ -85,6 +110,50 @@ class _ClubHomeState extends State<ClubHome> {
   Map<String,dynamic> performanceData={};
   final names=['Inicio','Actividad','Plan','Entrenador','Club'];
   final paths=['','activities/','workouts/','','events/'];
+  @override void initState(){
+    super.initState();
+    api.onUnauthorized=forgetExpired;
+    restoreSession();
+  }
+  Future<void> forgetExpired() async {
+    pendingSession=null;
+    if(mounted)resetAccount();
+    try {await sessionStore.clear();}
+    catch(_){if(mounted)setState(()=>error='No se pudo borrar la sesión protegida. Borra los datos de la app desde Android.');}
+    if(mounted)setState(()=>error=error??const SessionExpired().toString());
+  }
+  Future<void> restoreSession() async {
+    try {
+      final saved=await sessionStore.read();
+      if(!mounted)return;
+      if(saved!=null){
+        pendingSession=saved;
+        server.text=saved.base;
+        username.text=saved.username;
+        await resumeSession();
+      }
+    } on MissingPluginException {
+      // Non-Android / widget tests: no persistent credentials.
+    } catch(_) {
+      if(mounted)setState(()=>error='No se pudo leer la sesión protegida. Entra de nuevo.');
+    } finally {
+      if(mounted)setState(()=>restoring=false);
+    }
+  }
+  Future<void> resumeSession() async {
+    final saved=pendingSession;
+    if(saved==null)return;
+    api.base=saved.base;api.token=saved.token;
+    try {
+      await load();
+      pendingSession=null;
+    } on SessionExpired {
+      // The API has already erased the revoked session.
+    } catch(_) {
+      api.token='';
+      if(mounted)setState(()=>error='No se pudo conectar. Reintenta o entra con otra cuenta.');
+    }
+  }
   @override void dispose(){for(final c in [server,username,password,question,feedback,planJson]){c.dispose();}super.dispose();}
   Future<void> run(Future<void> Function() task) async {
     if(busy)return;
@@ -93,13 +162,20 @@ class _ClubHomeState extends State<ClubHome> {
     finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> login() =>run(()async{
-    final uri=Uri.tryParse(server.text.trim());
-    if(uri==null||uri.host.isEmpty||!(uri.scheme=='https'||(kDebugMode&&uri.scheme=='http'))||uri.userInfo.isNotEmpty||uri.hasQuery||uri.hasFragment)throw Exception('Introduce una URL HTTPS válida (HTTP solo en desarrollo).');
-    if(uri.scheme=='http'&&username.text.trim()!='demo')throw Exception('Las cuentas personales requieren HTTPS.');
-    api.base=uri.toString().replaceFirst(RegExp(r'/+$'),'');
+    final origin=serverOrigin(server.text,allowHttp:kDebugMode);
+    if(origin==null)throw Exception('Introduce una URL HTTPS válida, sin rutas ni parámetros.');
+    if(origin.startsWith('http:')&&username.text.trim()!='demo')throw Exception('Las cuentas personales requieren HTTPS.');
+    // Clear the old account before changing server or username.
+    try {await sessionStore.clear();} on MissingPluginException { /* non-Android */ }
+    pendingSession=null;
+    api.base=origin;
     final response=await api.call('login/',method:'POST',body:{'username':username.text.trim(),'password':password.text});
     api.token=response['token'];password.clear();
     try {await load();}catch(e){api.token='';rethrow;}
+    if(remember && origin.startsWith('https:') && username.text.trim()!='demo'){
+      try {await sessionStore.write(SavedSession(origin,username.text.trim(),api.token));}
+      catch(_){error='Sesión iniciada, pero Android no pudo guardarla de forma segura.';}
+    }
   });
   void loadDemo(){
     final today=DateTime.now().toIso8601String().substring(0,10);
@@ -121,10 +197,26 @@ class _ClubHomeState extends State<ClubHome> {
     if(tab==0){dashboard=Map<String,dynamic>.from(await api.call('dashboard/'));}
     else if(paths[tab].isNotEmpty){entries=List<dynamic>.from(await api.call(paths[tab]));}
   }
-  Future<void> logout()=>run(()async{
-    if(!demo) await api.call('logout/',method:'POST');
+  void resetAccount(){
     demo=false;showingCoachHistory=false;coachNotes=[];selectedNotes.clear();showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
-    api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
+    api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();password.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
+  }
+  Future<void> logout()=>run(()async{
+    if(demo){resetAccount();return;}
+    pendingSession=null;
+    bool cleared=true;
+    try {await sessionStore.clear();} catch(_){cleared=false;}
+    bool revoked=true;
+    try {await api.call('logout/',method:'POST');} on SessionExpired {
+      // Already invalid.
+    } catch(_){revoked=false;}
+    resetAccount();
+    if(!cleared)error='No se pudo borrar la sesión guardada. Borra los datos de la app desde Android.';
+    else if(!revoked)error='Sesión cerrada en este móvil. No se pudo revocar en el servidor por falta de conexión.';
+  });
+  Future<void> forgetSaved()=>run(()async{
+    await sessionStore.clear();
+    pendingSession=null;resetAccount();
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
   Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
@@ -449,13 +541,22 @@ class _ClubHomeState extends State<ClubHome> {
     ],
   ]);
   @override Widget build(BuildContext context){
-    final logged=demo||api.token.isNotEmpty;
+    final logged=!restoring&&(demo||api.token.isNotEmpty);
     return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
       body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions-$showingCalendar-$showingSeason':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
-        if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))]
+        if(restoring)const Padding(padding:EdgeInsets.all(24),child:Center(child:CircularProgressIndicator()))
+        else if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),if(pendingSession!=null)...[
+          Text('Sesión guardada: ${pendingSession!.username}'),
+          FilledButton(onPressed:busy?null:()=>run(resumeSession),child:const Text('Reintentar conexión')),
+          OutlinedButton(onPressed:busy?null:forgetSaved,child:const Text('Olvidar sesión guardada')),
+        ]else...[
+          field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),
+          CheckboxListTile(contentPadding:EdgeInsets.zero,value:remember,onChanged:busy?null:(v)=>setState(()=>remember=v??false),title:const Text('Mantener sesión iniciada'),subtitle:const Text('Solo en tu dispositivo personal.')),
+          FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))
+        ]]
         else if(tab==0)home() else if(tab==3)(showingCoachHistory?coachHistoryPage():coachPage()) else if(tab==2&&showingCompetitions)competitionPage() else if(tab==2&&showingCalendar)TrainingCalendar(fetch:fetchCalendar,link:linkCalendar,demo:demo,onBack:()=>run(()async{showingCalendar=false;await load();})) else if(tab==2&&showingSeason)SeasonPage(call:api.call,demo:demo,onBack:()=>setState((){showingSeason=false;coach='';})) else feed()
       ])),
       bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();}),destinations:const [

@@ -4,6 +4,7 @@ import 'package:ciclismo_ia/main.dart';
 void main(){
  testWidgets('Pantalla de acceso', (tester) async {
   await tester.pumpWidget(const CyclingApp());
+  await tester.pumpAndSettle();
   expect(find.text('Tu club, tus datos'),findsOneWidget);
   expect(find.text('Entrar'),findsOneWidget);
  });
@@ -13,6 +14,7 @@ void main(){
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(const CyclingApp());
+  await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Probar demostración sin conexión'));
   await tester.tap(find.text('Probar demostración sin conexión'));
   await tester.pumpAndSettle();
@@ -87,6 +89,7 @@ void main(){
  });
  testWidgets('Historial demo: selección explícita sin escritura', (tester) async {
   await tester.pumpWidget(const CyclingApp());
+  await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Probar demostración sin conexión'));
   await tester.tap(find.text('Probar demostración sin conexión'));
   await tester.pumpAndSettle();

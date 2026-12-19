@@ -11,7 +11,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase, SimpleTestCase, override_settings
 from rest_framework.authtoken.models import Token
 
-from training.maintenance import snapshot, read_sync_events, record_sync_event, prune_backups, retained_backups, restore_offline
+from training.maintenance import snapshot, read_sync_events, record_sync_event, save_latest_backup, retained_backups, restore_offline
 from training.garmin_personal import GarminError
 from training.models import Profile
 
@@ -112,8 +112,12 @@ class BackupTests(SimpleTestCase):
             manual.touch()
             symlink = root / "auto" / "auto-20200101T000000000000Z.sqlite3"
             symlink.symlink_to(manual)
-            prune_backups(root / "auto", keep=2)
-            self.assertEqual(len(retained_backups(root / "auto")), 2)
+            latest = save_latest_backup(source, root / "auto")
+            self.assertEqual(retained_backups(root / "auto"), [latest])
+            with patch("training.maintenance.snapshot", side_effect=ValueError("test")):
+                with self.assertRaises(ValueError):
+                    save_latest_backup(source, root / "auto")
+            self.assertEqual(retained_backups(root / "auto"), [latest])
             self.assertTrue(manual.exists())
             self.assertTrue(symlink.is_symlink())
 
