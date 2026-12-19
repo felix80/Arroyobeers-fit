@@ -63,3 +63,44 @@ class PublicAPITests(TestCase):
         # Raw forwarded headers are not trusted by Django.
         self.assertEqual(self.client.get("/api/health/",HTTP_X_FORWARDED_PROTO="https").status_code,301)
         self.assertEqual(self.client.get("/api/health/",secure=True).status_code,200)
+
+    def test_retired_external_routes_are_not_public(self):
+        for route in ("/api/coach-context/","/api/coach-plan/","/api/coach-notes/"):
+            self.assertEqual(self.client.post(route,{},format="json").status_code,404)
+
+
+class PasswordChangeTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user=get_user_model().objects.create_user("cyclist",password="Before-Strong-pass!82")
+        self.other=get_user_model().objects.create_user("other",password="Other-Strong-pass!82")
+        self.token=Token.objects.create(user=self.user)
+        self.other_token=Token.objects.create(user=self.other)
+        self.client=APIClient()
+        self.client.credentials(HTTP_AUTHORIZATION="Token "+self.token.key)
+
+    def tearDown(self):
+        cache.clear()
+
+    def change(self,current,new):
+        return self.client.post("/api/change-password/",{"current_password":current,"new_password":new},format="json")
+
+    def test_password_change_validates_and_revokes_only_own_token(self):
+        self.assertEqual(self.change("wrong","After-Strong-pass!94").status_code,400)
+        self.assertEqual(self.change("Before-Strong-pass!82","12345678").status_code,400)
+        self.assertTrue(Token.objects.filter(key=self.token.key).exists())
+        self.assertEqual(self.change("Before-Strong-pass!82","After-Strong-pass!94").status_code,204)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("After-Strong-pass!94"))
+        self.assertFalse(Token.objects.filter(key=self.token.key).exists())
+        self.assertTrue(Token.objects.filter(key=self.other_token.key).exists())
+        self.assertEqual(self.client.get("/api/dashboard/").status_code,401)
+        self.client.credentials()
+        self.assertEqual(self.client.post("/api/login/",{"username":"cyclist","password":"Before-Strong-pass!82"},format="json").status_code,400)
+        self.assertEqual(self.client.post("/api/login/",{"username":"cyclist","password":"After-Strong-pass!94"},format="json").status_code,200)
+
+    def test_password_change_throttled(self):
+        for _ in range(5):
+            self.assertEqual(self.change("wrong","After-Strong-pass!94").status_code,400)
+        self.assertEqual(self.change("wrong","After-Strong-pass!94").status_code,429)
+        self.assertTrue(Token.objects.filter(key=self.token.key).exists())

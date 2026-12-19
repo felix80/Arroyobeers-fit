@@ -23,13 +23,11 @@ def update(path,debug=False):
 update(root/"android/app/src/main/AndroidManifest.xml")
 update(root/"android/app/src/debug/AndroidManifest.xml",True)
 
-# Open only the official ChatGPT page. No tokens, personal data or prompt in the URL.
 activity=root/"android/app/src/main/kotlin/org/ciclismoia/ciclismo_ia/MainActivity.kt"
 activity.write_text("""package org.ciclismoia.ciclismo_ia
 
 import android.content.Intent
 import android.app.Activity
-import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -116,14 +114,6 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arroyobeers/external").setMethodCallHandler { call, result ->
             when (call.method) {
-                "openChatGPT" -> {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/")))
-                        result.success(null)
-                    } catch (e: Exception) {
-                        result.error("NO_BROWSER", "Abre ChatGPT manualmente.", null)
-                    }
-                }
                 "saveFit" -> {
                     val filename = call.argument<String>("name")
                     val bytes = call.argument<ByteArray>("bytes")

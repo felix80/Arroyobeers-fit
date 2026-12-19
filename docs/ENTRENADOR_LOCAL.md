@@ -23,3 +23,6 @@ POST /api/local-coach/ con history_confirmed, ready, confirm (booleanos). La pre
 ## Verificación
 
 Configurar perfil, sincronizar Garmin, comprobar FTP/umbrales, diario y calendario. Generar vista previa, contrastar fechas, duración y objetivos y verificar que no hay cambios hasta confirmar. Exportar FIT desde Plan y revisar en el dispositivo. Probar también un usuario sin potenciómetro y uno sin historial suficiente. Valorar cada semana la utilidad de los rodajes antes de ampliar catálogo, progresión, adaptación automática y explicaciones avanzadas.
+
+## v0.19.0: diagnóstico previo
+GET /api/local-coach/ devuelve la disponibilidad guardada y los requisitos concretos. Al menos 20 minutos semanales y un día no marcado como descanso con 20 minutos o más. El texto libre no se interpreta ni se asignan horas a días sin autorización. FTP, edad, peso y umbrales no son requisitos para generar sesiones. Desde Entrenador se puede editar el perfil directamente o desde Mi cuenta. Los bloqueos de historial y calendario siguen siendo independientes.

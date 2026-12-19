@@ -3,14 +3,17 @@ from datetime import date
 from django.utils import timezone
 from django.shortcuts import render
 from rest_framework import viewsets, status
-from rest_framework.decorators import api_view, action, permission_classes, authentication_classes
+from rest_framework.decorators import api_view, action, permission_classes, authentication_classes, throttle_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser
 from django.db import IntegrityError, transaction
 from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.permissions import AllowAny
 from .authentication import expired
 from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing
@@ -33,7 +36,10 @@ class Login(ObtainAuthToken):
         serializer.is_valid(raise_exception=True)
         user=serializer.validated_data["user"]
         with transaction.atomic():
-            token,_=Token.objects.get_or_create(user=user)
+            locked=get_user_model().objects.select_for_update().get(pk=user.pk)
+            if not locked.is_active or locked.password != user.password:
+                return Response({"detail":"Las credenciales han cambiado; vuelve a iniciar sesión."}, status=400)
+            token,_=Token.objects.get_or_create(user=locked)
             if expired(token):
                 token.delete()
                 token=Token.objects.create(user=user)
@@ -49,6 +55,33 @@ def health(request):
 def logout(request):
     Token.objects.filter(user=request.user).delete()
     return Response(status=204)
+
+class PasswordChangeThrottle(UserRateThrottle):
+    scope = "password_change"
+
+
+@api_view(["POST"])
+@throttle_classes([PasswordChangeThrottle])
+def change_password(request):
+    body = request.data
+    if (not isinstance(body, dict) or set(body) != {"current_password", "new_password"}
+            or any(not isinstance(v, str) or not 1 <= len(v) <= 256 for v in body.values())):
+        return Response({"detail": "Introduce la contraseña actual y la nueva (máximo 256 caracteres)."}, status=400)
+    with transaction.atomic():
+        user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        if not user.is_active or not user.check_password(body["current_password"]):
+            return Response({"detail": "La contraseña actual no es correcta."}, status=400)
+        if body["current_password"] == body["new_password"]:
+            return Response({"detail": "La nueva contraseña debe ser diferente."}, status=400)
+        try:
+            validate_password(body["new_password"], user)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=400)
+        user.set_password(body["new_password"])
+        user.save(update_fields=["password"])
+        Token.objects.filter(user=user).delete()
+    return Response(status=204)
+
 
 @api_view(["GET","PATCH"])
 def profile(request):
@@ -75,7 +108,7 @@ def dashboard(request):
         "wellbeing":{"today":str(today),"records":records},
         "training_focus":training_focus(request.user,p,today,include_titles=True),
         "next_workout":WorkoutSerializer(next_workout).data if next_workout else None,
-        "integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending","chatgpt":"manual_export"},
+        "integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending"},
     })
 
 
@@ -233,10 +266,12 @@ def coach_context(request):
     context["references"]=[{"title":r.title,"url":r.url,"summary":r.summary[:1500]} for r in refs]
     return Response({"mode":"context_only","prompt":build_prompt(context),"context":context})
 
-@api_view(["POST"])
+@api_view(["GET","POST"])
 def local_coach(request):
     """Preview and recheck a deterministic plan; no AI API or automatic writes."""
-    from .local_coach import create_proposal
+    from .local_coach import create_proposal, profile_setup
+    if request.method=="GET":
+        return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
     keys={"history_confirmed","ready","confirm"}
     if (not isinstance(body,dict) or set(body) not in (keys,keys|{"plan"})

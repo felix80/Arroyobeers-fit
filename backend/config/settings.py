@@ -28,7 +28,7 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR/"staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["training.authentication.ExpiringTokenAuthentication","rest_framework.authentication.SessionAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_THROTTLE_CLASSES":["rest_framework.throttling.UserRateThrottle"],"DEFAULT_THROTTLE_RATES":{"user":"180/min","login":"8/min"}}
+REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["training.authentication.ExpiringTokenAuthentication","rest_framework.authentication.SessionAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_THROTTLE_CLASSES":["rest_framework.throttling.UserRateThrottle"],"DEFAULT_THROTTLE_RATES":{"user":"180/min","login":"8/min","password_change":"5/min"}}
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

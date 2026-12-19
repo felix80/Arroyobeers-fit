@@ -37,9 +37,9 @@ Future<Map<String,dynamic>?> wellbeingDialog(BuildContext context,Map data) asyn
 }
 
 class WellbeingCard extends StatelessWidget{
-  const WellbeingCard({super.key,required this.data,this.onEdit,this.onDelete,this.onCoach});
+  const WellbeingCard({super.key,required this.data,this.onEdit,this.onDelete});
   final Map data;
-  final VoidCallback? onEdit,onCoach;
+  final VoidCallback? onEdit;
   final ValueChanged<String>? onDelete;
   @override Widget build(BuildContext context){
     final today=todayCheckIn(data);
@@ -64,8 +64,7 @@ class WellbeingCard extends StatelessWidget{
             trailing:IconButton(tooltip:'Eliminar registro',onPressed:onDelete==null?null:()=>onDelete!(row['date'] as String),icon:const Icon(Icons.delete_outline))),
           TextButton(onPressed:onDelete==null?null:()=>onDelete!('all'),child:const Text('Borrar todo mi diario')),
         ]),
-      OutlinedButton.icon(onPressed:onCoach,icon:const Icon(Icons.chat_outlined),label:const Text('Consultar recuperación')),
-      const Text('Datos voluntarios y privados; se comparten con el entrenador solo al seleccionarlos en la consulta.',style:TextStyle(fontSize:12)),
+      const Text('Datos voluntarios y privados; el entrenador local usa las valoraciones recientes al generar la semana.',style:TextStyle(fontSize:12)),
     ])));
   }
 }

@@ -5,18 +5,16 @@ import 'package:ciclismo_ia/demo_performance.dart';
 
 void main(){
   testWidgets('Objetivo y acceso a la consulta de la semana exacta', (tester) async{
-    String? task, query;
+    bool opened=false;
     final data=demoFocus(DateTime(2026,12,19));
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(child:
-      TrainingFocus(data:data,onCoach:(t,q){task=t;query=q;},onGoals:(){})))));
+      TrainingFocus(data:data,onCoach:(){opened=true;},onGoals:(){})))));
     expect(find.text('Objetivo ficticio'),findsOneWidget);
     expect(find.text('28 días'),findsOneWidget);
     final button=find.text('Preparar próxima semana');
     await tester.ensureVisible(button);
     await tester.tap(button);
-    expect(task,'adapt');
-    expect(query,contains('2026-12-21 al 2026-12-27'));
-    expect(query,contains('sesiones existentes'));
+    expect(opened,isTrue);
     expect(tester.takeException(),isNull);
   });
   testWidgets('Potencia ausente no se muestra como cero', (tester) async{

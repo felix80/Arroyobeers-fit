@@ -12,6 +12,8 @@ class PublicAPIMiddleware:
             request.get_host()  # Validate even endpoints that do not otherwise use Host.
             if not request.path_info.startswith("/api/"):
                 return HttpResponseNotFound()
+            if request.path_info.startswith(("/api/coach-context/", "/api/coach-plan/", "/api/coach-notes/")):
+                return HttpResponseNotFound()
             # Caddy + Gunicorn are configured to preserve Content-Length.
             # Do not accept unbounded streaming or malformed lengths.
             length = request.META.get("CONTENT_LENGTH", "")

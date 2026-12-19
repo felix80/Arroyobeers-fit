@@ -48,6 +48,22 @@ def _session(day, minutes, kind, ftp, hr):
     return {"date": str(day), "title": title, "minutes": minutes, "description": description, "steps": steps}
 
 
+def profile_setup(profile):
+    """Report exact requirements, without inventing time or physiological inputs."""
+    names = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+    limits = (profile.daily_limits or {}) if profile else {}
+    rest = (profile.rest_days or []) if profile else []
+    weekly = int(profile.weekly_hours * 60) if profile else 0
+    days = [{"day": name, "minutes": limits.get(str(i)), "rest": i in rest}
+            for i, name in enumerate(names)]
+    missing = []
+    if weekly < MIN_SESSION:
+        missing.append("Horas semanales: indica al menos 20 minutos de tiempo disponible a la semana.")
+    if not any(not d["rest"] and type(d["minutes"]) is int and d["minutes"] >= MIN_SESSION for d in days):
+        missing.append("Disponibilidad diaria: asigna al menos 20 minutos a un día que no sea de descanso. El texto libre de disponibilidad no establece estos límites.")
+    return {"ready": not missing, "missing": missing, "weekly_minutes": weekly, "days": days}
+
+
 def create_proposal(user, today, *, history_confirmed, ready):
     # Next full Monday-Sunday; always within the existing importer horizon.
     start = today-timedelta(days=today.weekday())+timedelta(days=7)
@@ -68,8 +84,8 @@ def create_proposal(user, today, *, history_confirmed, ready):
     if not history_confirmed:
         reasons.append("Confirma que las actividades de las últimas dos semanas representan tu entrenamiento real.")
     profile = Profile.objects.filter(user=user).first()
-    if profile is None or not any(type(v) is int and v >= MIN_SESSION for v in (profile.daily_limits or {}).values()):
-        reasons.append("Configura la disponibilidad diaria (minutos por día) y los descansos en tu perfil. Los días sin límite declarado no se programan.")
+    result["setup"] = profile_setup(profile)
+    reasons.extend(result["setup"]["missing"])
     if reasons:
         return finish()
 

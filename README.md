@@ -305,3 +305,6 @@ El icono de ayuda de la barra superior abre un manual sin conexión, incluso ant
 ### v0.18.0 — Entrenador autónomo
 
 Genera y revisa una semana de entrenamiento mediante reglas locales, sin API de IA ni copiar JSON. Consulta [el diseño y los límites del piloto](docs/ENTRENADOR_LOCAL.md). Requiere actualizar servidor y APK. Sin migraciones nuevas.
+
+### v0.19.0 — Cuenta y entrenador local
+Menú Mi cuenta en todas las pestañas: perfil deportivo, cambio privado de contraseña y cierre de sesión. El entrenador es la pantalla directa de planificación autónoma, muestra los minutos semanales y por día guardados y dirige a la edición si falta disponibilidad. El flujo de consulta y respuesta externa se ha retirado de Android y de la interfaz web de desarrollo; sus rutas antiguas están bloqueadas en la API pública, sin borrar datos históricos ni sesiones. Cambiar contraseña revoca los tokens de esa cuenta y exige iniciar sesión nuevamente. Sin migraciones.

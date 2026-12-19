@@ -97,3 +97,20 @@ class LocalCoachTests(TestCase):
         Activity.objects.create(user=self.other,date=self.today-timedelta(days=1),title="private",minutes=600)
         Workout.objects.create(user=self.other,date=date(2026,12,21),title="private",minutes=200)
         self.assertEqual(self.post().json(),p)
+
+    def test_setup_explains_free_text_and_does_not_require_optional_values(self):
+        self.profile.daily_limits={}
+        self.profile.availability="Lunes a viernes 75 minutos"
+        self.profile.save()
+        response=self.client.get("/api/local-coach/").json()
+        self.assertFalse(response["ready"])
+        self.assertIn("Disponibilidad diaria",response["missing"][0])
+        self.assertEqual(response["days"][0]["minutes"],None)
+        self.assertEqual(self.post().json()["status"],"blocked")
+        self.profile.daily_limits={"0":75}
+        self.profile.has_power=None
+        self.profile.intensity_preference="unknown"
+        self.profile.ftp=None
+        self.profile.save()
+        self.assertTrue(self.client.get("/api/local-coach/").json()["ready"])
+        self.assertEqual(self.post().json()["status"],"preview")

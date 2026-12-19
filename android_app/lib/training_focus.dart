@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 class TrainingFocus extends StatelessWidget {
   const TrainingFocus({super.key, required this.data, required this.onCoach, required this.onGoals});
   final Map data;
-  final void Function(String task, String question)? onCoach;
+  final VoidCallback? onCoach;
   final VoidCallback? onGoals;
 
   Widget goal(Map g, String heading) {
@@ -34,7 +34,6 @@ class TrainingFocus extends StatelessWidget {
         if(main!=null && (next==null || next['priority']!='A' || main['date']!=next['date']))goal(main,'Objetivo principal'),
         Wrap(spacing:8,children:[
           OutlinedButton(onPressed:onGoals,child:const Text('Mis objetivos')),
-          if(next!=null)TextButton(onPressed:onCoach==null?null:()=>onCoach!('event','Ayúdame a preparar la próxima competición del ${next['date']} y el siguiente objetivo principal, respetando mis datos y disponibilidad.'),child:const Text('Preparar objetivo')),
         ]),
         const Divider(),
         week(current,'Esta semana',current:true),
@@ -43,8 +42,7 @@ class TrainingFocus extends StatelessWidget {
         const SizedBox(height:8),
         const Text('Los avisos comparan el plan con tu perfil. No indican fatiga ni confirman descanso.'),
         Wrap(spacing:8,children:[
-          OutlinedButton(onPressed:onCoach==null?null:()=>onCoach!('review','Revisa mi semana del ${current['start']} al ${current['end']}, lo registrado hasta hoy, el cumplimiento declarado y mis prioridades.'),child:const Text('Revisar semana')),
-          FilledButton(onPressed:onCoach==null?null:()=>onCoach!('adapt','Propón una semana del ${following['start']} al ${following['end']}, respetando sesiones existentes, disponibilidad, competiciones y sensaciones si las incluyo. Si los datos son suficientes, proporciona el JSON para importar solo días libres.'),child:const Text('Preparar próxima semana')),
+          FilledButton(onPressed:onCoach,child:const Text('Preparar próxima semana')),
         ]),
       ],
     )));

@@ -47,7 +47,8 @@ class _AthleteDialogState extends State<AthleteDialog> {
         final t=(s??'').trim();
         if(t.isEmpty)return mandatory?'Campo obligatorio':null;
         if(integer&&int.tryParse(t)==null)return 'Introduce un entero';
-        if(decimal){final n=double.tryParse(t.replaceAll(',','.'));if(n==null||!n.isFinite)return 'Introduce un número válido';}
+        if(key.startsWith('day')&&((int.tryParse(t)??-1)<0||(int.tryParse(t)??361)>360))return 'Entre 0 y 360 minutos';
+        if(decimal){final n=double.tryParse(t.replaceAll(',','.'));if(n==null||!n.isFinite)return 'Introduce un número válido';if(key=='weekly_hours'&&(n<0||n>40))return 'Entre 0 y 40 horas';}
         if(['date','start','end'].contains(key)&&(!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(t)||DateTime.tryParse(t)?.toIso8601String().substring(0,10)!=t))return 'Fecha AAAA-MM-DD válida';
         return null;
       },
@@ -88,16 +89,21 @@ class _AthleteDialogState extends State<AthleteDialog> {
     title:Text(widget.kind=='profile'?'Perfil deportivo':widget.kind=='competition'?'Competición personal':widget.kind=='season'?'Bloque de temporada':'Sensaciones de la sesión'),
     content:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       if(widget.kind=='profile')...[
+        Text('Disponibilidad de entrenamiento',style:Theme.of(context).textTheme.titleMedium),
+        const Text('Para generar un plan, indica las horas semanales y al menos un día con 20 minutos o más. Los días vacíos o de descanso no se programan.'),
+        const SizedBox(height:12),input('weekly_hours','Horas semanales',decimal:true,mandatory:true),
+        const Text('Días de descanso'),Wrap(spacing:4,children:[for(var i=0;i<7;i++)FilterChip(label:Text(weekdays[i].substring(0,2)),selected:rest.contains(i),onSelected:(v)=>setState((){if(v){rest.add(i);}else{rest.remove(i);}}))]),
+        const SizedBox(height:8),const Text('Máximo de minutos por día'),
+        for(var i=0;i<7;i++)input('day$i','${weekdays[i]} (min)',integer:true,disabled:rest.contains(i)),
+        const Divider(),
+        Text('Datos deportivos (opcionales)',style:Theme.of(context).textTheme.titleMedium),
         const Text('Los valores desconocidos pueden quedar vacíos. El FTP histórico y los umbrales se registran desde Rendimiento.'),
         const SizedBox(height:12),input('age','Edad (opcional, adultos)',integer:true),input('weight_kg','Peso kg (opcional)',decimal:true),
         select('experience','Experiencia',{'unknown':'Sin indicar','beginner':'Inicial','intermediate':'Intermedia','advanced':'Avanzada'}),
         input('ftp','FTP del perfil (W, opcional)',integer:true),input('max_hr','FC máxima conocida (ppm)',integer:true),input('resting_hr','FC en reposo conocida (ppm)',integer:true),
         sensor('has_power','Medición de potencia'),sensor('has_hr','Pulsómetro'),sensor('has_trainer','Rodillo'),
         select('intensity_preference','Prefiero entrenar por',{'unknown':'Sin indicar','power':'Potencia','heart_rate':'Pulso','rpe':'Sensaciones (RPE)'}),
-        input('weekly_hours','Horas semanales',decimal:true,mandatory:true),input('goals','Objetivos',maxLength:4000),input('availability','Disponibilidad y otras limitaciones',maxLength:2000),
-        const Text('Descanso semanal'),Wrap(spacing:4,children:[for(var i=0;i<7;i++)FilterChip(label:Text(weekdays[i].substring(0,2)),selected:rest.contains(i),onSelected:(v)=>setState((){if(v){rest.add(i);}else{rest.remove(i);}}))]),
-        const SizedBox(height:8),const Text('Máximo de minutos por día (vacío = sin indicar)'),
-        for(var i=0;i<7;i++)input('day$i',weekdays[i],integer:true,disabled:rest.contains(i)),
+        input('goals','Objetivos',maxLength:4000),input('availability','Otras limitaciones (texto)',maxLength:2000),
       ]else if(widget.kind=='season')...[
         input('title','Nombre',mandatory:true,maxLength:150),input('start','Inicio AAAA-MM-DD',mandatory:true),input('end','Fin AAAA-MM-DD',mandatory:true),
         select('focus','Objetivo del bloque',{'base':'Base','build':'Desarrollo','specific':'Específico','taper':'Puesta a punto','recovery':'Recuperación','other':'Otro'}),input('weekly_minutes','Minutos semanales orientativos',integer:true),input('notes','Notas',maxLength:1000),
