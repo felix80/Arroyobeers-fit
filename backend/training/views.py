@@ -234,6 +234,29 @@ def coach_context(request):
     return Response({"mode":"context_only","prompt":build_prompt(context),"context":context})
 
 @api_view(["POST"])
+def local_coach(request):
+    """Preview and recheck a deterministic plan; no AI API or automatic writes."""
+    from .local_coach import create_proposal
+    body=request.data
+    keys={"history_confirmed","ready","confirm"}
+    if (not isinstance(body,dict) or set(body) not in (keys,keys|{"plan"})
+            or any(type(body.get(k)) is not bool for k in keys)
+            or ("plan" in body)!=body["confirm"]):
+        return Response({"detail":"Indica confirmación de historial, disponibilidad para entrenar y si deseas guardar."},status=400)
+    today=timezone.localdate()
+    if not body["confirm"]:
+        return Response(create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"]))
+    with transaction.atomic():
+        # Re-evaluate the exact proposed sessions against current data before saving.
+        from django.contrib.auth import get_user_model
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        fresh=create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"])
+        if fresh["status"]!="preview" or body["plan"]!=fresh["plan"]:
+            return Response({"detail":"La propuesta ya no coincide con los datos actuales. Regenera antes de guardar."},status=409)
+        return Response(accept_plan(request.user,parse_plan(fresh["plan"],today)))
+
+
+@api_view(["POST"])
 def coach_plan(request):
     if not isinstance(request.data,dict) or set(request.data)!={"plan","confirm"} or type(request.data["confirm"]) is not bool:
         return Response({"detail":"Indica plan y confirmación booleana."},status=400)

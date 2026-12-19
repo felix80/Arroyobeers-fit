@@ -301,3 +301,7 @@ El icono de ayuda de la barra superior abre un manual sin conexión, incluso ant
 - Android muestra el resumen incluso si no hay sesiones, y valida las sesiones mediante la API antes de permitir su aceptación. El formato anterior de sesiones con un único bloque JSON sigue siendo admisible si contiene sesiones. No se envían automáticamente datos a ChatGPT.
 - Limpiar consulta y Limpiar respuesta son independientes; borrar la respuesta invalida la previsualización, no elimina entrenamientos guardados. Los errores de formato, red o validación aparecen junto a la revisión.
 - Actualizar backend y APK; no hay migración ni nuevas dependencias. El formato solicitado a ChatGPT no garantiza que el modelo lo respete; la aplicación comprueba la respuesta.
+
+### v0.18.0 — Entrenador autónomo
+
+Genera y revisa una semana de entrenamiento mediante reglas locales, sin API de IA ni copiar JSON. Consulta [el diseño y los límites del piloto](docs/ENTRENADOR_LOCAL.md). Requiere actualizar servidor y APK. Sin migraciones nuevas.

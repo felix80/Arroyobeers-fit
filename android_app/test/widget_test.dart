@@ -87,10 +87,10 @@ void main(){
   await tester.tap(find.text('Entrenador'));
   await tester.pumpAndSettle();
   expect(tester.takeException(),isNull);
+  await tester.scrollUntilVisible(find.text('Preparar contexto'),100);
+  await tester.pumpAndSettle();
   expect(find.text('Preparar contexto'),findsOneWidget);
   await tester.ensureVisible(find.text('Preparar contexto'));
-  await tester.pumpAndSettle();
-  await tester.dragUntilVisible(find.text('Preparar contexto').hitTestable(),find.byType(SingleChildScrollView).first,const Offset(0,-150));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Preparar contexto').hitTestable());
   await tester.pumpAndSettle();

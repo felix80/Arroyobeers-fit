@@ -1,3 +1,4 @@
+import 'local_coach.dart';
 import 'user_guide.dart';
 import 'training_focus.dart';
 import 'session.dart';
@@ -315,7 +316,16 @@ class _ClubHomeState extends State<ClubHome> {
       coach='';
     });
   }
+  Future<void> openLocalCoach() async {
+    final saved=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>LocalCoachPage(
+      demo:demo,request:(body) async=>Map<String,dynamic>.from(await api.call('local-coach/',method:'POST',body:body)),
+    )));
+    if(saved==true&&mounted&&api.token.isNotEmpty)await run(()async{
+      tab=2;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();
+    });
+  }
   void focusCoach(String task,String query){
+    if(task=='adapt'){openLocalCoach();return;}
     setState((){
       tab=3;showingCoachHistory=false;showingPerformance=false;coachTask=task;includeWellbeing=false;
       question.text=query;feedback.clear();coach='';queryError=null;clearReply();
@@ -590,6 +600,13 @@ class _ClubHomeState extends State<ClubHome> {
   Widget coachPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),
     const SizedBox(height:8),
+    Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('Genera una semana de entrenamiento en tu servidor, sin ChatGPT.'),
+      const SizedBox(height:8),
+      FilledButton.icon(onPressed:busy?null:openLocalCoach,icon:const Icon(Icons.auto_awesome),label:const Text('Entrenador autónomo')),
+    ]))),
+    const SizedBox(height:16),
+    Text('Consulta externa (opcional)',style:Theme.of(context).textTheme.titleLarge),
     const Text('Prepara la consulta JSON, cópiala a ChatGPT y pega aquí la respuesta JSON. No se envía nada automáticamente.'),
     const SizedBox(height:16),
     OutlinedButton.icon(onPressed:busy?null:openCoachHistory,icon:const Icon(Icons.history),label:Text('Historial y notas (${selectedNotes.length})')),

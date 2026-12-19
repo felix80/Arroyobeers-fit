@@ -33,8 +33,15 @@ const guideSections=<GuideSection>[
     'Plan → Temporada permite registrar bloques previstos de base, desarrollo, trabajo específico, puesta a punto y recuperación. En Calendario puedes consultar las sesiones e identificar actividades vinculadas.',
     'Inicio calcula la cuenta atrás de la siguiente competición y de la principal. Los avisos de descanso o duración comparan el plan con los límites de tu perfil. No son un diagnóstico ni una predicción de rendimiento.',
   ]),
+  GuideSection('Entrenador autónomo (piloto)',Icons.auto_awesome,[
+    'Desde Inicio → Preparar próxima semana o Entrenador → Entrenador autónomo. Configura primero tus horas semanales, descansos y disponibilidad diaria en el perfil.',
+    'Sincroniza tus actividades y registra sensaciones voluntariamente. Confirma que las dos últimas semanas representan tu entrenamiento y que no tienes síntomas que desaconsejen entrenar.',
+    'Pulsa Generar próxima semana. Se calcula un plan conservador de lunes a domingo según tu historial, disponibilidad, competiciones y sesiones ya previstas. No necesita ChatGPT.',
+    'Revisa cada sesión y sus pasos. El motor usa potencia con FTP histórico reciente confirmado, pulso con umbral reciente confirmado, o sensaciones si faltan referencias. Los topes son heurísticas de esta versión, no prescripciones clínicas.',
+    'Pulsa Añadir propuesta al calendario y confirma si estás conforme. No se modifica ninguna sesión existente. Si cambian los datos, vuelve a generar. Puedes exportar los FIT desde Plan.',
+  ]),
   GuideSection('Entrenador: consultar ChatGPT',Icons.chat_bubble_outline,[
-    'Desde Entrenador, elige el objetivo de consulta o usa los accesos de Inicio: Revisar semana, Preparar próxima semana y Preparar objetivo.',
+    'Desde Entrenador, elige el objetivo de consulta o usa los accesos de Inicio: Revisar semana y Preparar objetivo.',
     'Escribe tus dudas y sensaciones. Puedes seleccionar hasta tres notas de seguimiento e incluir voluntariamente el diario reciente.',
     'Pulsa Preparar contexto → Revisar informe completo. La consulta generada es JSON. Usa Copiar y abrir ChatGPT o Copiar informe y pega el JSON completo en tu conversación. Si quieres empezar de nuevo, pulsa Limpiar consulta.',
     'Copia la respuesta JSON de ChatGPT y pégala en Arroyobeers-fit. El campo summary contiene la explicación y sessions las sesiones propuestas (vacío para análisis o preguntas). La IA puede equivocarse; revisa los datos antes de compartirlos.',
@@ -66,7 +73,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.17.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.18.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(
