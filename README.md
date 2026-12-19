@@ -254,3 +254,33 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - Pruebas físicas pendientes: arranque en frío, pérdida de red, cierre de
   sesión, revocación y sustitución de copias. Firma estable pendiente de
   configurar los secretos privados del club.
+
+## v0.15.0 — Inicio, carga reciente y diario de sensaciones
+
+- Inicio renovado: volumen de los últimos siete días, FTP del perfil y TSS
+  conocido con cobertura. Gráfica interactiva de 14 días (tiempo, TSS,
+  TRIMP muestreado), comparación de dos intervalos de siete días y selección
+  de un día. Día actual parcial; un hueco no demuestra descanso. No combinar
+  TSS y TRIMP ni comparar sin tener en cuenta la cobertura.
+- **Mis sensaciones:** valoración privada y voluntaria de sueño, piernas,
+  estrés y motivación, de 1 a 5 (5 más favorable). No contestar es válido,
+  se requiere al menos una respuesta por registro. Una anotación por día
+  del servidor (Europe/Madrid), editable hoy. Historial de 28 días, borrado
+  individual o del diario completo con confirmación. Las copias anteriores
+  y los informes ya compartidos no se modifican retroactivamente.
+- La escala es un registro personal, no un instrumento clínico validado.
+  No se calcula una puntuación de recuperación o aptitud para entrenar.
+  La ficha E12 (Saw, Main y Gastin, 2016, PMID 26423706) respalda considerar
+  las percepciones junto a otras medidas, no esta escala concreta.
+- El entrenador recibe las dos ventanas comparativas y, solo si se marca
+  expresamente Incluir diario de sensaciones, los últimos 14 días del
+  diario. Se revisa y copia el informe de forma voluntaria; no se llama a
+  ChatGPT ni se comparten datos con socios del club. El registro no se
+  rellena con supuestos datos de Garmin, sueño o HRV.
+- Nueva migración aditiva `training.0009_wellbeing`. En Raspberry, crear
+  primero una copia automática verificada con la versión anterior; parar API
+  y temporizadores de sincronización y backup y esperar a que sus servicios
+  estén inactivos. Actualizar rama, ejecutar pruebas y migraciones, y volver
+  a iniciar API y temporizadores. Mantener el dominio, claves y Caddy actuales.
+  No invitar a otros socios hasta resolver autorización Garmin multiusuario,
+  privacidad, pruebas de capacidad y firma de APK.

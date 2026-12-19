@@ -1,4 +1,6 @@
 import 'session.dart';
+import 'training_overview.dart';
+import 'wellbeing.dart';
 import 'coach_history.dart';
 import 'coach_reply.dart';
 import 'dart:convert';
@@ -90,6 +92,7 @@ class _ClubHomeState extends State<ClubHome> {
   final username=TextEditingController(), password=TextEditingController();
   final question=TextEditingController(),feedback=TextEditingController(),planJson=TextEditingController();
   String coachTask='review';
+  bool includeWellbeing=false;
   Map<String,dynamic>? planPreview;
   Map<String,dynamic>? pendingPlan;
   bool busy=false;
@@ -180,7 +183,10 @@ class _ClubHomeState extends State<ClubHome> {
   void loadDemo(){
     final today=DateTime.now().toIso8601String().substring(0,10);
     if(tab==0){
-      dashboard={'username':'Ciclista demo','profile':{'ftp':230,'weekly_hours':8,'goals':'Ejemplo ficticio','availability':'Ejemplo ficticio'},'week':{'minutes':180,'distance_km':72,'tss_known':123,'tss_coverage':2,'activities':2},'next_workout':{'title':'Rodillo (ejemplo)','date':today,'minutes':60}};
+      final overview=demoOverview(DateTime.parse(today));
+      dashboard={'username':'Ciclista demo','profile':{'ftp':230,'weekly_hours':8,'goals':'Ejemplo ficticio','availability':'Ejemplo ficticio'},'week':overview['current'],'overview':overview,
+        'wellbeing':{'today':today,'records':[{'date':today,'sleep':4,'legs':3,'stress':null,'motivation':4}]},
+        'next_workout':{'title':'Rodillo (ejemplo)','date':today,'minutes':60}};
     }else if(tab==1){
       entries=[{'id':1,'title':'Salida de demostración','date':today,'minutes':120,'distance_km':52,'metrics':{'tss':80}},{'id':2,'title':'Rodillo de demostración','date':today,'minutes':60,'distance_km':20,'metrics':{'tss':43}}];
     }else if(tab==2){
@@ -190,7 +196,7 @@ class _ClubHomeState extends State<ClubHome> {
     }
   }
   void enterDemo(){
-    setState((){demo=true;tab=0;error=null;question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';coach='';loadDemo();});
+    setState((){demo=true;tab=0;error=null;question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';includeWellbeing=false;coach='';loadDemo();});
   }
   Future<void> load()async{
     if(demo){loadDemo();return;}
@@ -199,7 +205,7 @@ class _ClubHomeState extends State<ClubHome> {
   }
   void resetAccount(){
     demo=false;showingCoachHistory=false;coachNotes=[];selectedNotes.clear();showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
-    api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();password.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
+    api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();password.clear();planPreview=null;pendingPlan=null;coachTask='review';includeWellbeing=false;tab=0;
   }
   Future<void> logout()=>run(()async{
     if(demo){resetAccount();return;}
@@ -257,21 +263,58 @@ class _ClubHomeState extends State<ClubHome> {
   Widget home(){
     if(showingPerformance)return PerformancePanel(data:performanceData,days:performanceDays,onPeriod:busy?null:openPerformance,onFtp:busy||demo?null:registerFtp,onHr:busy||demo?null:registerHr,onBack:()=>setState(()=>showingPerformance=false));
     final p=dashboard['profile']??{},w=dashboard['week']??{},next=dashboard['next_workout'];
+    final wellbeing=dashboard['wellbeing'];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height:8),const Text('Últimos 7 días'),
+      Container(
+        width:double.infinity,padding:const EdgeInsets.all(20),
+        decoration:BoxDecoration(color:const Color(0xff104b40),borderRadius:BorderRadius.circular(20)),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineSmall?.copyWith(color:Colors.white)),
+          const SizedBox(height:12),
+          const Text('Últimos 7 días',style:TextStyle(color:Colors.white70)),
+          const SizedBox(height:6),
+          Text('${hours(w['minutes'])} h',style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w700)),
+          Text("${w['activities']??0} actividades · ${w['distance_km']??0} km",style:const TextStyle(color:Colors.white)),
+        ])),
+      const SizedBox(height:8),
       LayoutBuilder(builder:(context,constraints)=>Wrap(spacing:8,runSpacing:8,children:[for(final tile in [
         card('FTP',p['ftp']==null?'—':'${p['ftp']} W','Perfil (no histórico)'),
-        card('Tiempo','${w['minutes']??0} min','Entrenamiento'),
-        card('Distancia','${w['distance_km']??0} km','Registrada'),
         card('Carga TSS','${w['tss_known']??'—'}','${w['tss_coverage']??0}/${w['activities']??0} sesiones'),
       ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
-      const SizedBox(height:12),FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
+      const SizedBox(height:8),
+      FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
+      if(dashboard['overview'] is Map)TrainingOverview(data:dashboard['overview']),
+      if(wellbeing is Map)WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing,onCoach:busy?null:recoveryCoach),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
       Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),OutlinedButton.icon(onPressed:busy||demo?null:editProfile,icon:const Icon(Icons.edit),label:const Text('Editar perfil')),
       const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor. ChatGPT: consulta voluntaria desde Entrenador.':'Garmin: sin datos conectados. Entrenador: consulta con tu cuenta de ChatGPT.')
     ]);
+  }
+  Future<void> editWellbeing()async{
+    final data=await wellbeingDialog(context,Map.from(dashboard['wellbeing']??{}));
+    if(data!=null&&mounted)await run(()async{
+      dashboard['wellbeing']=await api.call('wellbeing/',method:'POST',body:data);
+      coach='';
+    });
+  }
+  Future<void> deleteWellbeing(String day)async{
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(day=='all'?'Borrar todo el diario':'Borrar registro'),
+      content:const Text('Se eliminará de tu cuenta. Esta acción no elimina las copias de seguridad existentes ni los informes que ya hayas compartido.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
+    if(ok==true&&mounted)await run(()async{
+      dashboard['wellbeing']=await api.call('wellbeing/?date=${Uri.encodeQueryComponent(day)}',method:'DELETE');
+      coach='';
+    });
+  }
+  void recoveryCoach(){
+    setState((){
+      tab=3;showingCoachHistory=false;showingPerformance=false;coachTask='review';includeWellbeing=false;
+      question.text='Revisa mi carga reciente y mis sensaciones si las he incluido. ¿Qué información falta para adaptar el entrenamiento y la recuperación?';
+      coach='';
+    });
   }
   Future<void> editProfile()async{
     final body=await athleteDialog(context,Map.from(dashboard['profile']??{}),'profile');
@@ -458,7 +501,7 @@ class _ClubHomeState extends State<ClubHome> {
   Future<void> prepareCoach()=>run(()async{
     final q=question.text.trim().isEmpty?coachQuestions[coachTask]!:question.text.trim();
     if(q.isEmpty)throw Exception('Escribe una consulta para el entrenador.');
-    final r=demo?null:await api.call('coach-context/',method:'POST',body:{'task':coachTask,'question':q,'feedback':feedback.text.trim(),'history_ids':selectedNotes.toList()});
+    final r=demo?null:await api.call('coach-context/',method:'POST',body:{'task':coachTask,'question':q,'feedback':feedback.text.trim(),'history_ids':selectedNotes.toList(),'include_wellbeing':includeWellbeing});
     coach=demo?'Contexto de ejemplo sin datos reales.\nConsulta: $q\nNo se han consultado Garmin ni ChatGPT.\n${coachNotes.where((n)=>selectedNotes.contains(n['id'])).map((n)=>n['summary']).join('\n')}':r['prompt'] as String;
   });
   Future<void> copyCoach()async{
@@ -505,6 +548,8 @@ class _ClubHomeState extends State<ClubHome> {
     const SizedBox(height:8),
     TextField(controller:feedback,minLines:2,maxLines:4,maxLength:1000,onChanged:(_)=>setState(()=>coach=''),
       decoration:const InputDecoration(labelText:'Sensaciones y datos del ciclista (opcional)',hintText:'Disponibilidad, RPE, sensores y FC máxima o umbral si los conoces…',border:OutlineInputBorder())),
+    if(!demo)CheckboxListTile(value:includeWellbeing,onChanged:busy?null:(v)=>setState((){includeWellbeing=v??false;coach='';}),
+      contentPadding:EdgeInsets.zero,title:const Text('Incluir diario de sensaciones (14 días)'),subtitle:const Text('Opcional. Revisa el informe antes de compartirlo con ChatGPT.')),
     FilledButton.icon(onPressed:busy?null:prepareCoach,icon:const Icon(Icons.insights),label:const Text('Preparar contexto')),
     if(coach.isNotEmpty)...[
       const SizedBox(height:16),

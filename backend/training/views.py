@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from django.utils import timezone
 from django.shortcuts import render
 from rest_framework import viewsets, status
@@ -12,10 +13,11 @@ from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.permissions import AllowAny
 from .authentication import expired
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
-from .metrics import summarize, performance
-from .analytics import advanced_analytics
+from .metrics import performance
+from .analytics import advanced_analytics, recent_overview
+from .wellbeing import FIELDS as WELLBEING_FIELDS, wellbeing_rows, coach_wellbeing
 from .workout_fit import encode_workout
 from django.http import HttpResponse
 from .coach import build_context, build_prompt, TASKS, parse_plan, inspect_plan, accept_plan
@@ -60,7 +62,47 @@ def profile(request):
 def dashboard(request):
     p,_=Profile.objects.get_or_create(user=request.user)
     today=timezone.localdate()
-    return Response({"username":request.user.username,"profile":ProfileSerializer(p).data,"week":summarize(Activity.objects.filter(user=request.user,date__gte=today-timezone.timedelta(days=6),date__lte=today),today),"next_workout":WorkoutSerializer(Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()).data if Workout.objects.filter(user=request.user,date__gte=today,completed=False).exists() else None,"integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending","chatgpt":"manual_export"}})
+    activities=list(Activity.objects.filter(user=request.user,date__range=(today-timezone.timedelta(days=13),today)).defer("power_summary"))
+    ftp=list(FTPRecord.objects.filter(user=request.user,date__lte=today))
+    hr=list(HRThresholdRecord.objects.filter(user=request.user,date__lte=today))
+    overview=recent_overview(activities,ftp,hr,today)
+    next_workout=Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()
+    records=wellbeing_rows(request.user,today,28)
+    return Response({
+        "username":request.user.username,"profile":ProfileSerializer(p).data,
+        "week":{**overview["current"],"period_days":7},"overview":overview,
+        "wellbeing":{"today":str(today),"records":records},
+        "next_workout":WorkoutSerializer(next_workout).data if next_workout else None,
+        "integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending","chatgpt":"manual_export"},
+    })
+
+
+@api_view(["GET","POST","DELETE"])
+def wellbeing(request):
+    today=timezone.localdate()
+    if request.method=="POST":
+        body=request.data
+        if not isinstance(body,dict) or set(body)!={"date",*WELLBEING_FIELDS} or body["date"]!=today.isoformat():
+            return Response({"detail":"Solo se puede registrar el día actual del servidor. Actualiza la pantalla."},status=400)
+        values={key:body[key] for key in WELLBEING_FIELDS}
+        if not any(v is not None for v in values.values()) or any(v is not None and (type(v) is not int or not 1<=v<=5) for v in values.values()):
+            return Response({"detail":"Indica al menos una valoración entre 1 y 5, o deja sin contestar."},status=400)
+        Wellbeing.objects.update_or_create(user=request.user,date=today,defaults=values)
+    elif request.method=="DELETE":
+        # Explicit all-history deletion, or one exact date, always within the account.
+        key=request.query_params.get("date","")
+        rows=Wellbeing.objects.filter(user=request.user)
+        if key=="all":
+            rows.delete()
+        else:
+            try:
+                day=date.fromisoformat(key)
+                if day.isoformat()!=key:
+                    raise ValueError()
+            except ValueError:
+                return Response({"detail":"Fecha incorrecta."},status=400)
+            rows.filter(date=day).delete()
+    return Response({"today":str(today),"records":wellbeing_rows(request.user,today,28)})
 
 class OwnedViewSet(viewsets.ModelViewSet):
     def get_queryset(self): return self.serializer_class.Meta.model.objects.filter(user=self.request.user)
@@ -175,7 +217,13 @@ def coach_context(request):
     notes=list(CoachNote.objects.filter(user=request.user,pk__in=ids).defer("response"))
     if len(notes)!=len(ids):
         return Response({"detail":"No se encuentran todas las notas seleccionadas."},status=400)
-    context=build_context(request.user,question.strip(),task,feedback.strip())
+    include_wellbeing=request.data.get("include_wellbeing",False)
+    if type(include_wellbeing) is not bool:
+        return Response({"detail":"Indica si deseas incluir tus sensaciones privadas."},status=400)
+    today=timezone.localdate()
+    context=build_context(request.user,question.strip(),task,feedback.strip(),today)
+    if include_wellbeing:
+        context["wellbeing"]=coach_wellbeing(request.user,today)
     context["selected_coach_notes"]=[{"date":timezone.localtime(n.created_at).date().isoformat(),"task":n.task,"summary":n.summary} for n in notes]
     # Reviewed club entries are optional additional references. Limit size and avoid exposing unpublished drafts.
     words=set(re.findall(r"\w{4,}",question.lower()))

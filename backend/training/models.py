@@ -137,3 +137,24 @@ class CoachNote(models.Model):
 
     class Meta:
         ordering = ["-created_at","-pk"]
+
+
+class Wellbeing(models.Model):
+    """Private, optional daily self-report; 1=less favorable, 5=more favorable."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    date = models.DateField()
+    sleep = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
+    legs = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
+    stress = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
+    motivation = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "date"], name="wellbeing_user_date"),
+            models.CheckConstraint(condition=models.Q(sleep__isnull=True) | models.Q(sleep__range=(1, 5)), name="wellbeing_sleep_range"),
+            models.CheckConstraint(condition=models.Q(legs__isnull=True) | models.Q(legs__range=(1, 5)), name="wellbeing_legs_range"),
+            models.CheckConstraint(condition=models.Q(stress__isnull=True) | models.Q(stress__range=(1, 5)), name="wellbeing_stress_range"),
+            models.CheckConstraint(condition=models.Q(motivation__isnull=True) | models.Q(motivation__range=(1, 5)), name="wellbeing_motivation_range"),
+            models.CheckConstraint(condition=~models.Q(sleep__isnull=True, legs__isnull=True, stress__isnull=True, motivation__isnull=True), name="wellbeing_any_value"),
+        ]

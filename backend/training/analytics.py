@@ -63,3 +63,30 @@ def advanced_analytics(activities,history,hr_history,workouts,today,days):
     return {"current":current,"previous":previous,"weeks":weeks,"curve":curve,
             "history_start":str(lower),
             "notice":"Totales de registros disponibles, no prueba de descanso ni de cobertura histórica completa. TSS y TRIMP muestreado son escalas independientes."}
+
+
+def recent_overview(activities, history, hr_history, today):
+    """Two equal seven-day windows; never combine power and HR load."""
+    activities = _between(list(activities), today-timedelta(days=13), today)
+    history, hr_history = list(history), list(hr_history)
+
+    def window(start, end):
+        records = _between(activities, start, end)
+        hr = hr_metrics(records, hr_history, end, (end-start).days+1)
+        return {
+            "start": str(start), "end": str(end), **totals(records, history),
+            "trimp_sampled": hr["trimp_sampled"],
+            "hr_coverage_percent": hr["coverage_percent"],
+            "hr_sample_seconds": hr["sample_seconds"],
+        }
+
+    daily = []
+    for i in range(13, -1, -1):
+        day = today-timedelta(days=i)
+        daily.append(window(day, day))
+    return {
+        "current": window(today-timedelta(days=6), today),
+        "previous": window(today-timedelta(days=13), today-timedelta(days=7)),
+        "days": daily,
+        "notice": "Sin actividad registrada no significa descanso. Hoy es un día en curso. TSS y TRIMP muestreado son escalas independientes; la cobertura puede variar.",
+    }

@@ -31,3 +31,18 @@ Map<String,dynamic> demoPerformance(int days){
     'plan_comparison':{'planned_sessions':current['planned_sessions'],'planned_minutes':current['planned_minutes'],'confirmed_completed':current['confirmed_completed'],'recorded_sessions':current['activities'],'recorded_minutes':current['minutes']}
   };
 }
+
+// Independent synthetic daily data for the overview; no simulated sensor measurements.
+Map<String,dynamic> demoOverview(DateTime today){
+  final start=dayOffset(today,-13);
+  final days=<Map<String,dynamic>>[];
+  for(var d=start;!d.isAfter(today);d=dayOffset(d,1)){
+    final mins=d.weekday==2?60:d.weekday==6?120:0;
+    days.add({'start':isoDay(d),'end':isoDay(d),'minutes':mins,'activities':mins==0?0:1,'distance_km':mins*.4,'tss_known':null,'tss_coverage':0,'trimp_sampled':null,'hr_coverage_percent':null});
+  }
+  Map<String,dynamic> total(List<Map<String,dynamic>> rows){
+    final mins=rows.fold<int>(0,(sum,r)=>sum+(r['minutes'] as int));
+    return {'start':rows.first['start'],'end':rows.last['end'],'minutes':mins,'distance_km':mins*.4,'activities':rows.where((r)=>r['activities']==1).length,'tss_known':null,'tss_coverage':0,'trimp_sampled':null,'hr_coverage_percent':null};
+  }
+  return {'current':total(days.sublist(7)), 'previous':total(days.sublist(0,7)), 'days':days};
+}
