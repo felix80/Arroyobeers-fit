@@ -360,7 +360,7 @@ class _ClubHomeState extends State<ClubHome> {
     for(final n in coachNotes) Card(child:Column(children:[
       CheckboxListTile(value:selectedNotes.contains(n['id']),onChanged:busy||(!selectedNotes.contains(n['id'])&&selectedNotes.length>=3)?null:(v)=>setState((){if(v==true){selectedNotes.add(n['id'] as int);}else{selectedNotes.remove(n['id']);}coach='';}),title:Text(n['summary']),subtitle:Text('${n['created_at'].toString().split('T').first} · Incluir resumen')),
       if((n['response']??'').toString().isNotEmpty)ExpansionTile(title:const Text('Respuesta guardada'),children:[Padding(padding:const EdgeInsets.all(12),child:SelectableText(n['response']))]),
-      if(!demo)ButtonBar(children:[TextButton(onPressed:busy?null:()=>saveCoachNote(Map<String,dynamic>.from(n)),child:const Text('Editar')),TextButton(onPressed:busy?null:()=>deleteCoachNote(Map<String,dynamic>.from(n)),child:const Text('Eliminar'))]),
+      if(!demo)Wrap(alignment:WrapAlignment.end,children:[TextButton(onPressed:busy?null:()=>saveCoachNote(Map<String,dynamic>.from(n)),child:const Text('Editar')),TextButton(onPressed:busy?null:()=>deleteCoachNote(Map<String,dynamic>.from(n)),child:const Text('Eliminar'))]),
     ])),
   ]);
   Future<void> prepareCoach()=>run(()async{
