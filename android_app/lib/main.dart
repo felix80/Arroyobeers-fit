@@ -1,3 +1,4 @@
+import 'user_guide.dart';
 import 'training_focus.dart';
 import 'session.dart';
 import 'training_overview.dart';
@@ -597,7 +598,7 @@ class _ClubHomeState extends State<ClubHome> {
   ]);
   @override Widget build(BuildContext context){
     final logged=!restoring&&(demo||api.token.isNotEmpty);
-    return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
+    return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[IconButton(icon:const Icon(Icons.help_outline),tooltip:'Manual de usuario',onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const UserGuide()))),if(logged)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:logout,tooltip:'Cerrar sesión')]),
       body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions-$showingCalendar-$showingSeason':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),

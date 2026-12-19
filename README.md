@@ -292,3 +292,6 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - Rendimiento: tabla de mejores potencias medias continuas observadas en los últimos 30, 90 y 365 días, fechas y cobertura por ventana. No son récords de por vida ni estimaciones de FTP; sin muestras válidas, guion.
 - Sin cambios en esquema de la base de datos. No requiere instalar dependencias nuevas. Actualizar servidor y APK; no exponer SSH ni modificar Caddy. La sincronización Garmin personal existente no cambia.
 - Validar desde Android: registrar una competición futura en Plan, comprobar cuenta atrás y prioridad; revisar una semana con límites declarados, preparar el contexto y comprobar fechas; abrir Rendimiento y comprobar las marcas. Para importar una propuesta, usar la previsualización y confirmar explícitamente. No usar con nuevos socios hasta validar autorización Garmin, privacidad y rendimiento multiusuario.
+
+## v0.16.1 — Manual integrado
+El icono de ayuda de la barra superior abre un manual sin conexión, incluso antes de entrar. Incluye incorporación, perfil y sensores, Garmin, rendimiento, objetivos, ciclo de consulta con ChatGPT, importación de planes, FIT, sensaciones, privacidad y resolución de problemas. No se requiere cuenta ni se comparte información para abrirlo.
