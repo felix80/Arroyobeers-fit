@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -37,6 +38,12 @@ class CoachTests(TestCase):
         self.assertEqual(d["context"]["joined_events"][0]["distance_km"],70)
         self.assertEqual(len(d["context"]["evidence"]),13)
         text=d["prompt"]
+        document=json.loads(text)
+        self.assertEqual(document["protocol"],"arroyobeers-coach-v1")
+        self.assertEqual(document["context"],d["context"])
+        self.assertEqual(document["response_format"]["required"],["summary","sessions"])
+        self.assertTrue(document["response_format"]["no_external_text"])
+        self.assertIn("Devuelve SIEMPRE un único objeto JSON",document["instructions"])
         for private in ["123456789","GPS sensitive title","OTHERUSER","Secret race name","test_a","test_b"]:
             self.assertNotIn(private,text)
         self.assertIn("Jueves descanso",text)

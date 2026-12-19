@@ -295,3 +295,9 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 
 ## v0.16.1 — Manual integrado
 El icono de ayuda de la barra superior abre un manual sin conexión, incluso antes de entrar. Incluye incorporación, perfil y sensores, Garmin, rendimiento, objetivos, ciclo de consulta con ChatGPT, importación de planes, FIT, sensaciones, privacidad y resolución de problemas. No se requiere cuenta ni se comparte información para abrirlo.
+
+## v0.17.0 — Intercambio JSON con el entrenador
+- La consulta completa exportada es un objeto JSON con protocolo, instrucciones, tarea, contexto y formato de respuesta. El entrenador debe responder con un único objeto JSON: `{"summary":"explicación en español","sessions":[]}`. Para planificar o adaptar una semana, puede incluir las sesiones estructuradas (hasta siete) si hay información suficiente. El análisis y las aclaraciones tienen sessions vacío.
+- Android muestra el resumen incluso si no hay sesiones, y valida las sesiones mediante la API antes de permitir su aceptación. El formato anterior de sesiones con un único bloque JSON sigue siendo admisible si contiene sesiones. No se envían automáticamente datos a ChatGPT.
+- Limpiar consulta y Limpiar respuesta son independientes; borrar la respuesta invalida la previsualización, no elimina entrenamientos guardados. Los errores de formato, red o validación aparecen junto a la revisión.
+- Actualizar backend y APK; no hay migración ni nuevas dependencias. El formato solicitado a ChatGPT no garantiza que el modelo lo respete; la aplicación comprueba la respuesta.

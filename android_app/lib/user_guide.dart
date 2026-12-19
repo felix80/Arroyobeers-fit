@@ -36,12 +36,12 @@ const guideSections=<GuideSection>[
   GuideSection('Entrenador: consultar ChatGPT',Icons.chat_bubble_outline,[
     'Desde Entrenador, elige el objetivo de consulta o usa los accesos de Inicio: Revisar semana, Preparar próxima semana y Preparar objetivo.',
     'Escribe tus dudas y sensaciones. Puedes seleccionar hasta tres notas de seguimiento e incluir voluntariamente el diario reciente.',
-    'Pulsa Preparar contexto → Revisar informe completo. Si estás conforme, usa Copiar y abrir ChatGPT o Copiar informe y pega el texto en tu propia conversación. Envíalo desde ChatGPT.',
-    'La respuesta se recibe en ChatGPT, no automáticamente en Arroyobeers-fit. El informe contiene datos deportivos y fichas científicas resumidas; la IA puede equivocarse. No compartas información que prefieras mantener privada.',
+    'Pulsa Preparar contexto → Revisar informe completo. La consulta generada es JSON. Usa Copiar y abrir ChatGPT o Copiar informe y pega el JSON completo en tu conversación. Si quieres empezar de nuevo, pulsa Limpiar consulta.',
+    'Copia la respuesta JSON de ChatGPT y pégala en Arroyobeers-fit. El campo summary contiene la explicación y sessions las sesiones propuestas (vacío para análisis o preguntas). La IA puede equivocarse; revisa los datos antes de compartirlos.',
   ]),
   GuideSection('Importar una semana y exportar FIT',Icons.event_note,[
-    'Pide a ChatGPT una semana importable con el formato JSON indicado en el contexto. Copia la respuesta con un único bloque JSON.',
-    'Regresa a Entrenador → Importar una semana propuesta → Pegar respuesta. Previsualiza, revisa fechas, duración, intensidad y descansos. Si se indican conflictos, corrige la propuesta; no se reemplazan sesiones existentes.',
+    'El contexto solicita directamente un objeto JSON, sin texto externo. Si quieres una semana importable, elige Planificar la semana o Adaptar próxima semana y copia el JSON completo de la respuesta.',
+    'Regresa a Entrenador → Pegar respuesta → Revisar sesiones. Verás el resumen y las posibles sesiones. Los errores aparecen junto al botón. Limpiar respuesta vacía el texto y su revisión, pero no borra sesiones ya guardadas.',
     'Pulsa Añadir al calendario y confirma únicamente si estás conforme. La propuesta debe ocupar hasta siete días consecutivos dentro de los próximos 14 días, con una sesión por fecha.',
     'En Plan, Editar pasos permite definir los intervalos de una sesión y Guardar FIT descarga el entrenamiento cuando los pasos temporizados son válidos. La suma de los pasos debe coincidir con la duración total.',
     'En un Garmin compatible, transfiere el FIT al dispositivo según su procedimiento (por ejemplo, por USB a Garmin/NewFiles en fēnix 6). No hay envío automático a Garmin Connect; verifica el entrenamiento en el dispositivo.',
@@ -66,7 +66,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.16.1\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.17.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(
