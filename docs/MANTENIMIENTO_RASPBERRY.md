@@ -69,7 +69,7 @@ anotar la ruta de la copia preparada, comprobar que el esquema corresponde a la
 versión actual del software, avisar a los usuarios, y detener API y temporizadores.
 
 ```bash
-sudo systemctl stop arroyobeers-garmin.timer arroyobeers-backup.timer
+sudo systemctl stop arroyobeers-garmin.path arroyobeers-garmin.timer arroyobeers-backup.timer
 systemctl is-active arroyobeers-garmin.service arroyobeers-backup.service
 sudo systemctl stop arroyobeers-api.service
 ```
@@ -77,7 +77,7 @@ sudo systemctl stop arroyobeers-api.service
 Esperar a que ambos servicios one-shot indiquen inactive.
 No ejecutar con sincronizaciones manuales, otros procesos Django, ni sesiones
 que tengan abierto SQLite. El comando requiere systemctl y fuser (paquete
-psmisc, instalarlo desde Debian si falta), verifica cinco unidades inactivas y
+psmisc, instalarlo desde Debian si falta), verifica seis unidades inactivas y
 rechaza diarios WAL/SHM/journal pendientes o una base abierta. Si un servicio
 está failed, revisar el error y confirmar que esté realmente detenido antes de
 restablecer su estado. No borrar archivos WAL ni forzar comprobaciones.
@@ -90,7 +90,7 @@ python manage.py check
 python manage.py showmigrations
 python manage.py performance_report felix
 sudo systemctl start arroyobeers-api.service
-sudo systemctl enable --now arroyobeers-garmin.timer
+sudo systemctl enable --now arroyobeers-garmin.path arroyobeers-garmin.timer
 sudo systemctl enable --now arroyobeers-backup.timer
 ```
 
@@ -140,3 +140,18 @@ No crear cuentas reales ni recoger claves Garmin de terceros hasta aclarar
 autorización multiusuario, privacidad, copias externas, seguridad y capacidad
 de servicio. Las contraseñas se entregan por un canal seguro y separado; no
 enviar por GitHub ni en capturas.
+
+## v0.20.0: historial completo Garmin desde Android
+
+Se mantiene la sincronización reciente horaria. Actividad → Actualizar crea una solicitud privada, sin claves, para el propietario de la configuración Garmin personal. La unidad path inicia el mismo servicio de sincronización; si hay una ejecución reciente en curso, la solicitud queda pendiente. El proceso recorre todas las páginas de ciclismo sin fechas, deduplica por ID/FIT, y notifica el progreso. No se descargan otros deportes. Se conservan las actividades previas; los FIT inválidos y errores del proveedor producen estado parcial. Se puede reintentar sin duplicar registros. El límite excepcional de seguridad de 5000 páginas produce estado parcial, no éxito. No hay migraciones ni servicios de IA nuevos.
+
+Tras actualizar el código, instala las unidades con el usuario administrador, con el servicio detenido:
+
+```bash
+cd ~/arroyobeers-fit
+sudo install -m 644 deploy/raspberry/arroyobeers-garmin.service deploy/raspberry/arroyobeers-garmin.path /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now arroyobeers-garmin.path arroyobeers-garmin.timer
+```
+
+El servicio tiene un tiempo máximo de ejecución de 12 horas; una interrupción conserva lo importado. Las unidades usan el usuario felix y el directorio privado ya existente. Si se restaura o actualiza la base, detener también la unidad path antes de esperar que termine la sincronización. No borrar archivos de bloqueo mientras haya un servicio activo.

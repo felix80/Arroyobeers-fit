@@ -96,3 +96,23 @@ class GarminTests(TestCase):
     def test_commands_refuse_debug(self):
         for command,args in [("sync_garmin_personal",[]),("configure_garmin_personal",["test_a"])]:
             with self.assertRaises(CommandError): call_command(command,*args)
+
+    def test_complete_history_no_date_filter_and_pages(self):
+        c=PersonalAPI("GCDC_test_key_only_not_real")
+        with patch.object(c,"_get",return_value=b"[]") as f:
+            c.search(None,None,0)
+            self.assertNotIn("startDate",f.call_args.args[0])
+            self.assertNotIn("endDate",f.call_args.args[0])
+            self.assertIn("activityType=cycling",f.call_args.args[0])
+        records=[{"activityId":i,"activityName":f"Ciclismo {i}"} for i in range(1,24)]
+        # Old records outside the normal 14 day window, plus pagination beyond one page.
+        for item in records:
+            Activity.objects.create(user=self.a,garmin_activity_id=str(item["activityId"]),source="garmin",title="Antigua",date=date(2010,1,1),minutes=60)
+        c=FakeGarmin(records,self.raw)
+        result=sync(c,self.a,days=None,max_pages=1)
+        self.assertEqual(result["existing"],23)
+        self.assertEqual(c.downloaded,[])
+        c=FakeGarmin([{"activityId":999,"activityName":"Más antigua"}],self.raw)
+        with patch("training.garmin_personal.timezone.localdate",return_value=date(2026,12,19)):
+            self.assertEqual(sync(c,self.a,days=None)["imported"],1)
+        self.assertEqual(sync(c,self.a,days=None)["existing"],1)

@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand,CommandError
 from django.db import IntegrityError
 from training.maintenance import record_sync_event
+from training.garmin_queue import GarminQueue, lock
 from training.garmin_personal import GarminError,PersonalAPI,load_config,sync
 
 class Command(BaseCommand):
@@ -21,26 +22,52 @@ class Command(BaseCommand):
     def handle(self,*args,**options):
         if settings.DEBUG:
             raise CommandError("Detén el servidor de pruebas y utiliza DJANGO_DEBUG=0 antes de sincronizar datos personales.")
+        # Do not overlap a console import, timer run or user-requested full history.
+        queue=GarminQueue()
+        with lock(queue.root,".garmin-sync.lock",blocking=False) as acquired:
+            if not acquired:
+                self.stdout.write("Garmin: ya hay una sincronización en curso.")
+                return
+            self.run_sync(queue,options)
+
+    def run_sync(self,queue,options):
         self.record("started")
+        full=False
+        counts={}
+        user=None
+        def progress(result):
+            nonlocal counts
+            counts=result
+            queue.update(user.pk,"running",counts)
         try:
             cfg=load_config()
             user=get_user_model().objects.get(username=cfg["username"],is_active=True,is_superuser=False)
             if user.username=="demo":
                 raise GarminError("No se guardan datos Garmin personales en la cuenta demo.")
-            result=sync(PersonalAPI(cfg["api_key"]),user,options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"])
+            full=queue.claim(user.pk)
+            result=sync(PersonalAPI(cfg["api_key"]),user,None if full else options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"], on_progress=progress if full else None)
+            if full:
+                queue.update(user.pk,"partial" if result["skipped"] else "completed",result,
+                             "Algunas actividades no se pudieron importar. Pulsa Actualizar para reintentar." if result["skipped"] else None)
         except get_user_model().DoesNotExist:
+            queue.fail_pending()
             self.record("account_invalid")
             raise CommandError("No existe la cuenta personal activa configurada.") from None
         except GarminError as exc:
+            if full: queue.update(user.pk,"partial",counts,str(exc))
+            elif user is None: queue.fail_pending()
             self.record("garmin_error")
             raise CommandError(str(exc)) from None
         except IntegrityError:
+            if full: queue.update(user.pk,"partial",counts,"Conflicto de actividad. Reintenta.")
             self.record("db_conflict")
             raise CommandError("Conflicto de actividad; repite la sincronización.") from None
         except KeyboardInterrupt:
+            if full: queue.update(user.pk,"partial",counts,"Sincronización interrumpida. Reintenta.")
             self.record("interrupted")
             raise CommandError("Sincronización interrumpida.") from None
         except Exception:
+            if full: queue.update(user.pk,"partial",counts,"Error de sincronización. Reintenta.")
             self.record("unexpected")
             raise CommandError("Error inesperado en la sincronización. No se han registrado datos privados.") from None
         self.record("ok",result)

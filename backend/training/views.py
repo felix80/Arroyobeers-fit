@@ -83,6 +83,27 @@ def change_password(request):
     return Response(status=204)
 
 
+@api_view(["GET","POST"])
+def garmin_history(request):
+    from django.conf import settings
+    from .garmin_personal import load_config, GarminError
+    from .garmin_queue import GarminQueue
+    if settings.DEBUG or request.user.is_superuser or request.user.username=="demo":
+        return Response({"status":"unavailable","message":"La sincronización personal no está disponible para esta cuenta."})
+    try:
+        cfg=load_config()
+        if cfg["username"]!=request.user.username:
+            return Response({"status":"unavailable","message":"No hay una cuenta Garmin personal configurada para tu usuario."})
+        queue=GarminQueue()
+        if request.method=="POST":
+            if request.data:
+                return Response({"detail":"No se requieren credenciales ni parámetros."},status=400)
+            return Response(queue.enqueue(request.user.pk),status=202)
+        return Response(queue.status(request.user.pk))
+    except (GarminError,OSError,ValueError,TypeError):
+        return Response({"status":"unavailable","message":"La sincronización Garmin no está disponible. Consulta al administrador."})
+
+
 @api_view(["GET","PATCH"])
 def profile(request):
     obj,_=Profile.objects.get_or_create(user=request.user)
@@ -154,6 +175,20 @@ class Competitions(OwnedViewSet):
 
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
+
+    def list(self,request,*args,**kwargs):
+        # New Android client reads bounded pages; old API consumers retain their list contract.
+        if "offset" not in request.query_params:
+            return super().list(request,*args,**kwargs)
+        try:
+            offset=int(request.query_params["offset"])
+            if not 0<=offset<=100000:
+                raise ValueError()
+        except (TypeError,ValueError):
+            return Response({"detail":"Desplazamiento inválido."},status=400)
+        rows=list(self.get_queryset().defer("power_summary","heart_rate_summary")[offset:offset+51])
+        return Response({"activities":self.get_serializer(rows[:50],many=True).data,
+                         "next_offset":offset+50 if len(rows)>50 else None})
 
     @action(detail=False,methods=["post"],url_path="import-fit",parser_classes=[MultiPartParser])
     def import_fit(self,request):

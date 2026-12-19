@@ -12,7 +12,7 @@ WorkingDirectory=/home/felix/arroyobeers-fit/backend
 EnvironmentFile=/home/felix/.config/arroyobeers-fit/server.env
 Environment=HOME=/home/felix
 ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/python manage.py sync_garmin_personal --days 14
-TimeoutStartSec=15min
+TimeoutStartSec=12h
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true

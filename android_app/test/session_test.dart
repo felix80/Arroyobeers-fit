@@ -137,4 +137,41 @@ void main() {
     expect(find.text('Preparar contexto'),findsNothing);
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('local-generate'))).onPressed,isNull);
   });
+  testWidgets('Actividad: Actualizar solicita todo el historial y refresca tras completarse',(tester)async{
+    saved=SavedSession(clubServer,'rider',token).encode();
+    var requested=false,completed=false;
+    final client=MockClient((request)async{
+      if(request.url.path=='/api/dashboard/')return http.Response('{"username":"rider"}',200);
+      if(request.url.path=='/api/activities/'){
+        expect(request.url.queryParameters['offset'],'0');
+        return http.Response(jsonEncode({'activities':completed?[{'title':'Salida antigua','date':'2010-01-01','minutes':60,'distance_km':25}]:[],'next_offset':null}),200);
+      }
+      expect(request.url.path,'/api/garmin-history/');
+      if(request.method=='POST'){
+        expect(jsonDecode(request.body),{});
+        requested=true;
+        return http.Response('{"status":"queued"}',202);
+      }
+      return http.Response(jsonEncode({'status':completed?'completed':'idle','counts':{'imported':1}}),200);
+    });
+    await tester.pumpWidget(MaterialApp(home:ClubHome(client:client)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Actividad'));
+    await tester.pumpAndSettle();
+    expect(find.text('Añadir'),findsNothing);
+    expect(find.text('Importar FIT'),findsNothing);
+    await tester.tap(find.text('Actualizar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:50));
+    expect(requested,isTrue);
+    expect(find.text('Sincronización solicitada'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Actualizar')).onPressed,isNull);
+    completed=true;
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
+    expect(find.text('Historial actualizado'),findsOneWidget);
+    expect(find.text('Salida antigua'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
 }

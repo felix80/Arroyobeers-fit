@@ -27,6 +27,11 @@ MAX_ZIP = 12 * 1024 * 1024
 class GarminError(Exception):
     pass
 
+class GarminHTTPError(GarminError):
+    def __init__(self, code):
+        self.code=code
+        super().__init__(f"Garmin respondió HTTP {code}. Revisa la clave o reintenta más tarde.")
+
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
@@ -72,7 +77,7 @@ class PersonalAPI:
         except error.HTTPError as exc:
             code=exc.code
             exc.close()
-            raise GarminError(f"Garmin respondió HTTP {code}. Revisa la clave o reintenta más tarde.") from None
+            raise GarminHTTPError(code) from None
         except (OSError,error.URLError,TimeoutError,ValueError,http.client.HTTPException):
             raise GarminError("No se pudo contactar con Garmin por HTTPS.") from None
         if not data or len(data)>limit:
@@ -90,9 +95,20 @@ class PersonalAPI:
     def _get(self,path,limit):
         if not self.token:
             self.authenticate()
-        return self._fetch(path,authorization="Bearer "+self.token,limit=limit)
+        try:
+            return self._fetch(path,authorization="Bearer "+self.token,limit=limit)
+        except GarminHTTPError as exc:
+            if exc.code!=401:
+                raise
+            self.authenticate()
+            return self._fetch(path,authorization="Bearer "+self.token,limit=limit)
     def search(self,start,end,offset,limit=20):
-        q=parse.urlencode({"start":offset,"limit":limit,"startDate":start.isoformat(),"endDate":end.isoformat(),"activityType":"cycling"})
+        params={"start":offset,"limit":limit,"activityType":"cycling"}
+        if start is not None:
+            params["startDate"]=start.isoformat()
+        if end is not None:
+            params["endDate"]=end.isoformat()
+        q=parse.urlencode(params)
         raw=self._get(SEARCH+"?"+q,2*1024*1024)
         try:
             items=json.loads(raw)
@@ -127,12 +143,14 @@ def unpack_fit(raw):
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
         raise GarminError("Archivo Garmin incompatible o corrupto.") from None
 
-def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False):
-    """Repeat an overlapping window; existing ids and identical FITs are deduplicated."""
-    if not 1<=days<=365 or not 1<=max_pages<=50:
+def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None):
+    """Recent window or, with days=None, every cycling page without a date filter."""
+    full=days is None
+    if not full and (not 1<=days<=365 or not 1<=max_pages<=50):
         raise GarminError("Intervalo o límite de páginas incorrecto.")
-    end=timezone.localdate()
-    start=end-timedelta(days=days-1)
+    # Full traversal terminates at the first empty page, not at a fixed year or page count.
+    end=None if full else timezone.localdate()
+    start=None if full else end-timedelta(days=days-1)
     result={"imported":0,"linked":0,"existing":0,"skipped":0}
     if backfill_power:
         result["enriched"]=0
@@ -140,11 +158,17 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
         result["hr_enriched"]=0
     seen=set()
     offset=0
-    for _ in range(max_pages):
+    pages=0
+    while full or pages<max_pages:
+        pages+=1
+        if full and pages>5000:
+            raise GarminError("Límite de seguridad de páginas alcanzado; historial parcial.")
         entries=client.search(start,end,offset,20)
         if not entries:
             return result
         for entry in entries:
+            if on_progress is not None and len(seen)%5==0:
+                on_progress(dict(result))
             if progress is not None:
                 progress(f"Garmin: procesadas {len(seen)} actividades; importadas {result['imported']}; existentes {result['existing']}.")
             identity=activity_id(entry.get("activityId"))
@@ -178,7 +202,7 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
             except FitImportError:
                 result["skipped"]+=1
                 continue
-            if not start<=values["date"]<=end:
+            if not full and not start<=values["date"]<=end:
                 result["skipped"]+=1
                 continue
             values["source"]="garmin"
@@ -204,7 +228,9 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                     result["existing"]+=1
                 else:
                     result["skipped"]+=1
-        if len(entries)<20:
+        if on_progress is not None:
+            on_progress(dict(result))
+        if not full and len(entries)<20:
             return result
         offset+=len(entries)
     raise GarminError("Se alcanzó el límite de páginas; sincronización parcial. Amplía --max-pages o reduce --days.")

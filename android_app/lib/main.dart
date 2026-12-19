@@ -6,6 +6,7 @@ import 'training_overview.dart';
 import 'wellbeing.dart';
 import 'account.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'performance.dart';
 import 'demo_performance.dart';
 import 'athlete.dart';
@@ -15,7 +16,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:file_picker/file_picker.dart';
 
 void main() => runApp(const CyclingApp());
 class CyclingApp extends StatelessWidget {
@@ -42,19 +42,6 @@ class Api {
       await onUnauthorized?.call();
       throw const SessionExpired();
     }
-  }
-  Future<Map<String,dynamic>> importFit(String filePath,String? ftp) async {
-    if(Uri.parse(base).scheme!='https')throw Exception('Importa datos reales únicamente con un servidor HTTPS.');
-    final request=http.MultipartRequest('POST',Uri.parse('$base/api/activities/import-fit/'));
-    final sentToken=token;
-    request.headers['Authorization']='Token $sentToken';
-    if(ftp!=null&&ftp.isNotEmpty)request.fields['ftp_at_activity']=ftp;
-    request.files.add(await http.MultipartFile.fromPath('file',filePath,filename:'activity.fit'));
-    final response=await http.Response.fromStream(await send(request,const Duration(seconds:60))).timeout(const Duration(seconds:60));
-    await checkSession(response.statusCode,sentToken);
-    final result=jsonDecode(utf8.decode(response.bodyBytes));
-    if(response.statusCode<200||response.statusCode>=300)throw Exception(result['detail']??'No se pudo importar el FIT.');
-    return Map<String,dynamic>.from(result);
   }
   Future<bool> saveWorkoutFit(int id) async {
     if(Uri.parse(base).scheme!='https')throw Exception('Se requiere HTTPS para descargar entrenamientos personales.');
@@ -96,6 +83,10 @@ class _ClubHomeState extends State<ClubHome> {
   bool demo=false;
   String? error;
   Map<String,dynamic>? coachSetup;
+  Map<String,dynamic>? garminStatus;
+  Timer? garminPoll;
+  int? activityOffset;
+  bool get garminPending=>['queued','running'].contains(garminStatus?['status']);
   int profileRevision=0;
   int tab=0;
   Map<String,dynamic> dashboard={};
@@ -112,6 +103,19 @@ class _ClubHomeState extends State<ClubHome> {
     super.initState();
     api.onUnauthorized=forgetExpired;
     restoreSession();
+  }
+  void scheduleGarminPoll(){
+    garminPoll?.cancel();
+    if(!garminPending||tab!=1||demo)return;
+    garminPoll=Timer.periodic(const Duration(seconds:5),(_){
+      if(!mounted||demo||tab!=1||api.token.isEmpty||!garminPending){garminPoll?.cancel();return;}
+      if(!busy){
+        run(()async{
+          garminStatus=Map<String,dynamic>.from(await api.call('garmin-history/'));
+          if(!garminPending){garminPoll?.cancel();await loadActivities();}
+        });
+      }
+    });
   }
   Future<void> forgetExpired() async {
     pendingSession=null;
@@ -152,7 +156,7 @@ class _ClubHomeState extends State<ClubHome> {
       if(mounted)setState(()=>error='No se pudo conectar. Reintenta o entra con otra cuenta.');
     }
   }
-  @override void dispose(){for(final c in [server,username,password]){c.dispose();}super.dispose();}
+  @override void dispose(){garminPoll?.cancel();for(final c in [server,username,password]){c.dispose();}super.dispose();}
   Future<void> run(Future<void> Function() task) async {
     if(busy)return;
     setState((){busy=true;error=null;});
@@ -198,10 +202,11 @@ class _ClubHomeState extends State<ClubHome> {
     if(demo){loadDemo();return;}
     if(tab==0){dashboard=Map<String,dynamic>.from(await api.call('dashboard/'));}
     else if(tab==3){coachSetup=Map<String,dynamic>.from(await api.call('local-coach/'));}
+    else if(tab==1){await loadActivities();garminStatus=Map<String,dynamic>.from(await api.call('garmin-history/'));scheduleGarminPoll();}
     else if(paths[tab].isNotEmpty){entries=List<dynamic>.from(await api.call(paths[tab]));}
   }
   void resetAccount(){
-    demo=false;coachSetup=null;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
+    garminPoll?.cancel();demo=false;coachSetup=null;garminStatus=null;activityOffset=null;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
     api.token='';dashboard={};entries=[];password.clear();tab=0;
   }
   Future<void> logout()=>run(()async{
@@ -377,37 +382,37 @@ class _ClubHomeState extends State<ClubHome> {
       trailing:PopupMenuButton<String>(enabled:!busy&&!demo,onSelected:(v){if(v=='edit'){editCompetition(e);}else{deleteCompetition(e);}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))]))),
   ]);
   Future<void> addEntry() async{
-    final title=TextEditingController(), mins=TextEditingController(text:'60'), date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10)), note=TextEditingController(), dist=TextEditingController(text:'0'), np=TextEditingController(), ftp=TextEditingController();
-    final activity=tab==1;
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(activity?'Nueva actividad':'Nueva sesión'),content:SingleChildScrollView(child:Column(children:[for(final f in [field(title,'Título'),field(date,'Fecha AAAA-MM-DD'),field(mins,'Minutos'),if(activity)...[field(dist,'Distancia km'),field(np,'Potencia normalizada W (opcional)'),field(ftp,'FTP al realizarla W (opcional)')]else field(note,'Descripción')]) Padding(padding:const EdgeInsets.only(bottom:10),child:f)])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
-    final body=<String,dynamic>{'title':title.text,'date':date.text,'minutes':int.tryParse(mins.text),if(activity)...{'distance_km':double.tryParse(dist.text),'normalized_power':int.tryParse(np.text),'ftp_at_activity':int.tryParse(ftp.text)}else 'description':note.text};
-    for(final c in [title,mins,date,note,dist,np,ftp]){c.dispose();}
-    if(ok==true)await run(()async{await api.call(paths[tab],method:'POST',body:body);await load();});
+    final title=TextEditingController(), mins=TextEditingController(text:'60'), date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10)), note=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Nueva sesión'),content:SingleChildScrollView(child:Column(children:[for(final f in [field(title,'Título'),field(date,'Fecha AAAA-MM-DD'),field(mins,'Minutos'),field(note,'Descripción')]) Padding(padding:const EdgeInsets.only(bottom:10),child:f)])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
+    final body=<String,dynamic>{'title':title.text,'date':date.text,'minutes':int.tryParse(mins.text),'description':note.text};
+    for(final c in [title,mins,date,note]){c.dispose();}
+    if(ok==true&&mounted)await run(()async{await api.call('workouts/',method:'POST',body:body);await load();});
   }
-  Future<void> importFit()=>run(()async{
-    if(demo)return;
-    if(Uri.parse(api.base).scheme!='https')throw Exception('Configura el servidor HTTPS antes de importar archivos personales.');
-    final selected=await FilePicker.platform.pickFiles(type:FileType.any,allowMultiple:false,withData:false);
-    if(selected==null||!mounted)return;
-    final file=selected.files.single;
-    if(!file.name.toLowerCase().endsWith('.fit')||file.size>10*1024*1024||file.path==null)throw Exception('Selecciona un archivo FIT de hasta 10 MB.');
-    String ftp='';
-    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('Importar actividad FIT'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        Text(file.name),
-        const SizedBox(height:8),
-        const Text('Indica el FTP que tenías ese día si lo conoces. No se conserva el archivo ni su recorrido en el servidor.'),
-        const SizedBox(height:12),
-        TextField(keyboardType:TextInputType.number,onChanged:(value)=>ftp=value,decoration:const InputDecoration(labelText:'FTP histórico (W, opcional)',border:OutlineInputBorder()))
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Importar'))]
-    ));
-    if(confirmed!=true||!mounted)return;
-    final result=await api.importFit(file.path!,ftp.trim());
-    await load();
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(result['created']==true?'Actividad importada':'La actividad ya estaba importada')));
+  Future<void> loadActivities({bool more=false})async{
+    if(more&&activityOffset==null)return;
+    final page=await api.call('activities/?offset=${more?activityOffset:0}');
+    final rows=List<dynamic>.from(page['activities']);
+    entries=more?[...entries,...rows]:rows;
+    activityOffset=page['next_offset'] as int?;
+  }
+  Future<void> updateGarmin()=>run(()async{
+    garminStatus=Map<String,dynamic>.from(await api.call('garmin-history/',method:'POST',body:{}));
+    scheduleGarminPoll();
+    if(!garminPending)await loadActivities();
   });
+  Widget garminProgress(){
+    final s=garminStatus;
+    if(s==null||s['status']=='idle')return const SizedBox.shrink();
+    final counts=s['counts'] as Map? ?? {};
+    final state=s['status'];
+    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(state=='queued'?'Sincronización solicitada':state=='running'?'Actualizando historial de ciclismo…':state=='completed'?'Historial actualizado':state=='partial'?'Sincronización parcial':'Garmin no disponible',style:Theme.of(context).textTheme.titleMedium),
+      if(garminPending)const LinearProgressIndicator(),
+      if(counts.isNotEmpty)Text("Nuevas: ${counts['imported']??0} · Existentes: ${counts['existing']??0} · Vinculadas: ${counts['linked']??0} · Omitidas: ${counts['skipped']??0}"),
+      if(state=='queued')const Text('Se iniciará en el servidor. Puedes salir de esta pantalla.'),
+      if(s['message']!=null)Text(s['message'].toString()),
+    ])));
+  }
   String activitySubtitle(Map e){
     final details=<String>['${e['date']} · ${e['minutes']} min · ${e['distance_km']} km'];
     final metrics=<String>[
@@ -474,10 +479,12 @@ class _ClubHomeState extends State<ClubHome> {
     ])),
   ])));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab!=4) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) OutlinedButton.icon(onPressed:busy||demo?null:importFit,icon:const Icon(Icons.upload_file),label:const Text('Importar FIT'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==2) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) FilledButton.icon(onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
+    if(tab==1&&!demo)garminProgress(),
     if(tab==2)Wrap(spacing:8,runSpacing:4,children:[OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingCalendar=true),icon:const Icon(Icons.calendar_month),label:const Text('Calendario')),OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingSeason=true),icon:const Icon(Icons.timeline),label:const Text('Temporada')),OutlinedButton.icon(onPressed:busy?null:openCompetitions,icon:const Icon(Icons.flag),label:const Text('Mis competiciones'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    if(tab==1&&!demo&&activityOffset!=null)OutlinedButton(onPressed:busy||garminPending?null:()=>run(()=>loadActivities(more:true)),child:const Text('Ver más actividades')),
   ]);
   Widget coachPage()=>LocalCoachPage(
     key:ValueKey(profileRevision),demo:demo,embedded:true,setup:coachSetup,
@@ -508,7 +515,7 @@ class _ClubHomeState extends State<ClubHome> {
         ]]
         else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2&&showingCompetitions)competitionPage() else if(tab==2&&showingCalendar)TrainingCalendar(fetch:fetchCalendar,link:linkCalendar,demo:demo,onBack:()=>run(()async{showingCalendar=false;await load();})) else if(tab==2&&showingSeason)SeasonPage(call:api.call,demo:demo,onBack:()=>setState((){showingSeason=false;})) else feed()
       ])),
-      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();}),destinations:const [
+      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{garminPoll?.cancel();tab=i;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();}),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);
   }
 }

@@ -308,3 +308,6 @@ Genera y revisa una semana de entrenamiento mediante reglas locales, sin API de 
 
 ### v0.19.0 — Cuenta y entrenador local
 Menú Mi cuenta en todas las pestañas: perfil deportivo, cambio privado de contraseña y cierre de sesión. El entrenador es la pantalla directa de planificación autónoma, muestra los minutos semanales y por día guardados y dirige a la edición si falta disponibilidad. El flujo de consulta y respuesta externa se ha retirado de Android y de la interfaz web de desarrollo; sus rutas antiguas están bloqueadas en la API pública, sin borrar datos históricos ni sesiones. Cambiar contraseña revoca los tokens de esa cuenta y exige iniciar sesión nuevamente. Sin migraciones.
+
+### v0.20.0 — Actualizar historial de ciclismo
+Actividad dispone de un único botón Actualizar para solicitar el historial completo que la API personal de Garmin devuelve, sin fechas de corte. El trabajo se ejecuta en segundo plano mediante la unidad path del mismo servicio existente; no duplica datos y avisa ante sincronización parcial. La lista se lee en páginas de 50 para no saturar la Raspberry. Es necesario instalar la unidad path y actualizar el servicio (ver [mantenimiento](docs/MANTENIMIENTO_RASPBERRY.md)). Solo la cuenta personal configurada; no cambia el entrenador ni el resto de la aplicación.

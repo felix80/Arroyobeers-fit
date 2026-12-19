@@ -149,7 +149,7 @@ class SyncStatusTests(TestCase):
 
     @override_settings(DEBUG=False)
     def test_garmin_failure_recorded(self):
-        with patch("training.management.commands.sync_garmin_personal.load_config", side_effect=GarminError("Fallo de prueba")), patch("training.management.commands.sync_garmin_personal.record_sync_event") as log:
+        with TemporaryDirectory() as root, patch("training.garmin_queue.ROOT", Path(root)), patch("training.management.commands.sync_garmin_personal.load_config", side_effect=GarminError("Fallo de prueba")), patch("training.management.commands.sync_garmin_personal.record_sync_event") as log:
             with self.assertRaises(CommandError):
                 call_command("sync_garmin_personal")
             self.assertEqual([x.args[0] for x in log.call_args_list], ["started", "garmin_error"])

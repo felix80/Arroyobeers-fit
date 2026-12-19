@@ -22,7 +22,7 @@ const guideSections=<GuideSection>[
   GuideSection('Garmin y mis actividades',Icons.directions_bike,[
     'La sincronización personal Garmin se ejecuta en el servidor cuando el administrador la ha configurado para esa cuenta. Graba y sincroniza tu salida con Garmin Connect como de costumbre; después consulta Actividad.',
     'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio aún no se puede activar desde Android.',
-    'El archivo FIT original puede importarse desde Actividad → Importar FIT como alternativa, no es necesario para la sincronización personal configurada. No compartas claves Garmin ni contraseñas.',
+    'Actividad → Actualizar solicita todo el historial de ciclismo de Garmin, sin restricción de fechas. La primera sincronización puede tardar; permanece en segundo plano aunque salgas de la pantalla. Las actividades existentes no se duplican.',
   ]),
   GuideSection('Inicio y rendimiento',Icons.insights,[
     'Inicio muestra los últimos siete días, tus objetivos y calendario semanal, carga reciente, diario de sensaciones y próxima sesión.',
@@ -65,7 +65,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.19.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.20.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(

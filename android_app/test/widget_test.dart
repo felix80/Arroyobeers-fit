@@ -51,8 +51,9 @@ void main(){
   await tester.tap(find.text('Actividad'));
   await tester.pumpAndSettle();
   expect(find.text('Salida de demostración'),findsOneWidget);
-  expect(find.text('Importar FIT'),findsOneWidget);
-  expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton,'Importar FIT')).onPressed,isNull);
+  expect(find.text('Importar FIT'),findsNothing);
+  expect(find.text('Añadir'),findsNothing);
+  expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Actualizar')).onPressed,isNull);
   await tester.tap(find.text('Plan'));
   await tester.pumpAndSettle();
   expect(find.text('Rodillo (ejemplo)'),findsOneWidget);

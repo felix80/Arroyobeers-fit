@@ -1,0 +1,9 @@
+[Unit]
+Description=Detectar solicitud de historial Garmin desde la app
+
+[Path]
+PathExists=/home/felix/.config/arroyobeers-fit/garmin-full-request.json
+Unit=arroyobeers-garmin.service
+
+[Install]
+WantedBy=multi-user.target
