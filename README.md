@@ -314,3 +314,6 @@ Actividad dispone de un único botón Actualizar para solicitar el historial com
 
 ### v0.21.0 — Historial agrupado y desplegable
 Actividad muestra título y fecha de cada salida, agrupada por año y mes en orden descendente. Toca la actividad para ver u ocultar sus métricas. La paginación reúne las actividades de un mismo mes aunque estén en distintas páginas. Sin cambios en la API, la base de datos o la sincronización Garmin respecto a v0.20.0.
+
+### v0.22.0 — Plan mensual simplificado
+Mis competiciones está en Mi cuenta, debajo de Configurar usuario. Plan muestra únicamente un calendario mensual con marcas en los días de entrenamiento y la lista del mes, con edición (título, fecha, duración, descripción, pasos), borrado confirmado y descarga FIT. Las sesiones sin pasos permiten crear un paso libre con confirmación explícita. Se retiran los accesos anteriores a Añadir, Temporada, calendario semanal y seguimiento desde Plan; los datos existentes se conservan. Se reutilizan las rutas de la API de v0.20.0.

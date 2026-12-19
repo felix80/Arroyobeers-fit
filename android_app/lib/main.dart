@@ -12,7 +12,7 @@ import 'performance.dart';
 import 'demo_performance.dart';
 import 'athlete.dart';
 import 'calendar.dart';
-import 'steps.dart';
+import 'workout_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -94,7 +94,7 @@ class _ClubHomeState extends State<ClubHome> {
   List<dynamic> entries=[];
   bool showingPerformance=false;
   bool showingCompetitions=false;
-  bool showingCalendar=false,showingSeason=false;
+  DateTime planMonth=DateTime.now();
   List<dynamic> competitions=[];
   int performanceDays=30;
   Map<String,dynamic> performanceData={};
@@ -207,7 +207,7 @@ class _ClubHomeState extends State<ClubHome> {
     else if(paths[tab].isNotEmpty){entries=List<dynamic>.from(await api.call(paths[tab]));}
   }
   void resetAccount(){
-    garminPoll?.cancel();demo=false;coachSetup=null;garminStatus=null;activityOffset=null;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
+    garminPoll?.cancel();demo=false;coachSetup=null;garminStatus=null;activityOffset=null;showingPerformance=false;showingCompetitions=false;planMonth=DateTime.now();competitions=[];performanceData={};
     api.token='';dashboard={};entries=[];password.clear();tab=0;
   }
   Future<void> logout()=>run(()async{
@@ -286,11 +286,11 @@ class _ClubHomeState extends State<ClubHome> {
       ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
       const SizedBox(height:8),
       FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
-      if(dashboard['training_focus'] is Map)TrainingFocus(data:dashboard['training_focus'],onCoach:busy?null:openLocalCoach,onGoals:busy?null:()=>openCompetitions(fromHome:true)),
+      if(dashboard['training_focus'] is Map)TrainingFocus(data:dashboard['training_focus'],onCoach:busy?null:openLocalCoach,onGoals:busy?null:openCompetitions),
       if(dashboard['overview'] is Map)TrainingOverview(data:dashboard['overview']),
       if(wellbeing is Map)WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
-      Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Añade una sesión desde Plan':'${next['date']} · ${next['minutes']} min'))),
+      Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Genera una sesión desde Entrenador':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor.':'Garmin: sin datos conectados.')
     ]);
   }
@@ -313,11 +313,11 @@ class _ClubHomeState extends State<ClubHome> {
     });
   }
   Future<void> openLocalCoach()=>run(()async{
-    tab=3;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;
+    tab=3;showingPerformance=false;showingCompetitions=false;
     await load();
   });
   Future<void> openSavedPlan()=>run(()async{
-    tab=2;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();
+    tab=2;planMonth=DateTime.now();showingCompetitions=false;entries=[];await load();
   });
   Future<void> editProfile()async{
     if(demo||busy)return;
@@ -348,11 +348,11 @@ class _ClubHomeState extends State<ClubHome> {
   }
   void accountAction(String action){
     if(action=='profile'){editProfile();}
+    else if(action=='competitions'){openCompetitions();}
     else if(action=='password'){changePassword();}
     else if(action=='logout'){logout();}
   }
-  Future<void> openCompetitions({bool fromHome=false})=>run(()async{
-    if(fromHome){tab=2;showingPerformance=false;showingCalendar=false;showingSeason=false;entries=[];await load();}
+  Future<void> openCompetitions()=>run(()async{
     competitions=demo?[{'id':1,'title':'Competición de ejemplo','date':DateTime.now().toIso8601String().substring(0,10),'discipline':'mtb','distance_km':70,'elevation_m':1500,'priority':'A','notes':'Datos ficticios.'}]:List<dynamic>.from(await api.call('competitions/'));
     showingCompetitions=true;
   });
@@ -367,12 +367,8 @@ class _ClubHomeState extends State<ClubHome> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Eliminar competición'),content:Text('¿Eliminar ${row['title']} de tus objetivos?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
     if(ok==true&&mounted)await run(()async{await api.call('competitions/${row['id']}/',method:'DELETE');competitions=List<dynamic>.from(await api.call('competitions/'));});
   }
-  Future<void> editFeedback(Map row)async{
-    final body=await athleteDialog(context,row,'feedback');
-    if(body!=null&&mounted)await run(()async{await api.call('workouts/${row['id']}/',method:'PATCH',body:body);await load();});
-  }
   Widget competitionPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    TextButton.icon(onPressed:busy?null:()=>setState(()=>showingCompetitions=false),icon:const Icon(Icons.arrow_back),label:const Text('Volver a Plan')),
+    TextButton.icon(onPressed:busy?null:()=>run(()async{showingCompetitions=false;if(tab==0)await load();}),icon:const Icon(Icons.arrow_back),label:const Text('Volver')),
     Text('Mis competiciones',style:Theme.of(context).textTheme.headlineMedium),
     const Text('Objetivos privados, distintos de las salidas del club.'),
     FilledButton.icon(key:const ValueKey('new-competition'),onPressed:busy||demo?null:()=>editCompetition(),icon:const Icon(Icons.add),label:const Text('Añadir competición')),
@@ -382,13 +378,6 @@ class _ClubHomeState extends State<ClubHome> {
       subtitle:Text("${e['date']} · ${disciplines[e['discipline']]??e['discipline']} · Prioridad ${e['priority']}\n${e['distance_km']??'—'} km · ${e['elevation_m']??'—'} m+\n${e['notes']??''}"),
       trailing:PopupMenuButton<String>(enabled:!busy&&!demo,onSelected:(v){if(v=='edit'){editCompetition(e);}else{deleteCompetition(e);}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))]))),
   ]);
-  Future<void> addEntry() async{
-    final title=TextEditingController(), mins=TextEditingController(text:'60'), date=TextEditingController(text:DateTime.now().toIso8601String().substring(0,10)), note=TextEditingController();
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Nueva sesión'),content:SingleChildScrollView(child:Column(children:[for(final f in [field(title,'Título'),field(date,'Fecha AAAA-MM-DD'),field(mins,'Minutos'),field(note,'Descripción')]) Padding(padding:const EdgeInsets.only(bottom:10),child:f)])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
-    final body=<String,dynamic>{'title':title.text,'date':date.text,'minutes':int.tryParse(mins.text),'description':note.text};
-    for(final c in [title,mins,date,note]){c.dispose();}
-    if(ok==true&&mounted)await run(()async{await api.call('workouts/',method:'POST',body:body);await load();});
-  }
   Future<void> loadActivities({bool more=false})async{
     if(more&&activityOffset==null)return;
     final page=await api.call('activities/?offset=${more?activityOffset:0}');
@@ -414,61 +403,66 @@ class _ClubHomeState extends State<ClubHome> {
       if(s['message']!=null)Text(s['message'].toString()),
     ])));
   }
-  String stepText(Map step){
-    final target=step['target'];
-    final unit=target=='power'?'W':'ppm';
-    final range=target=='open'?'Libre':'${step['low']}–${step['high']} $unit';
-    final seconds=step['seconds'] as int;
-    return '${seconds~/60}:${(seconds%60).toString().padLeft(2,'0')} · ${step['intensity']} · $range';
-  }
-  Future<void> editSteps(Map workout)async{
-    final steps=await showDialog<List<Map<String,dynamic>>>(context:context,builder:(_)=>StepEditor(workout:workout));
-    if(steps!=null&&mounted)await run(()async{
-      await api.call('workouts/${workout['id']}/',method:'PATCH',body:{'steps':steps});
+  Future<void> editWorkout(Map workout)async{
+    if(busy||demo)return;
+    final body=await showDialog<Map<String,dynamic>>(context:context,builder:(_)=>WorkoutEditor(workout:workout));
+    if(body!=null&&mounted)await run(()async{
+      await api.call('workouts/${workout['id']}/',method:'PATCH',body:body);
       await load();
     });
   }
-  Future<Map<String,dynamic>> fetchCalendar(String start,String end)async{
-    if(!demo)return Map<String,dynamic>.from(await api.call('calendar/?start=$start&end=$end'));
-    final today=isoDay(DateTime.now());
-    final visible=today.compareTo(start)>=0&&today.compareTo(end)<=0;
-    return {
-      'today':today,'rest_days':[3],
-      'workouts':ifCalendar(visible,{'id':1,'date':today,'title':'Rodillo (ejemplo)','minutes':60,'completed':false,'linked_activity':null,'linked_minutes':null,'actual_minutes':null}),
-      'activities':ifCalendar(visible,{'id':2,'date':today,'title':'Actividad de ejemplo','minutes':55,'distance_km':22}),
-      'competitions':[],'blocks':[],
-      'summary':{'planned_sessions':visible?1:0,'planned_minutes':visible?60:0,'due_sessions':visible?1:0,'confirmed_completed':0,'completion_pct':visible?0:null,'linked_sessions':0,'matched_minutes':null,'recorded_minutes':visible?55:0,'unlinked_recorded_minutes':visible?55:0}
-    };
+  Future<void> deleteWorkout(Map workout)async{
+    if(busy||demo)return;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Borrar entrenamiento'),
+      content:Text('¿Borrar ${workout['title']} del plan? La actividad Garmin vinculada, si existe, no se borrará.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Borrar'))]));
+    if(ok==true&&mounted)await run(()async{
+      await api.call('workouts/${workout['id']}/',method:'DELETE');await load();
+    });
   }
-  List<Map> ifCalendar(bool visible,Map row)=>visible?[row]:[];
-  Future<void> linkCalendar(int workout,int? activity)async{
-    await api.call('workouts/$workout/link-activity/',method:'POST',body:{'activity_id':activity});
+  Future<void> exportWorkout(Map workout)async{
+    if(busy||demo)return;
+    final needsSteps=(workout['steps']??[]).isEmpty;
+    if(needsSteps){
+      final accept=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Entrenamiento sin pasos'),
+        content:Text('Para generar el FIT puedes crear un paso libre de ${workout['minutes']} minutos, sin objetivos de potencia ni pulso. Se guardará en el entrenamiento. Si prefieres pasos específicos, pulsa Cancelar y edítalo.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Crear paso y descargar'))]));
+      if(accept!=true||!mounted)return;
+    }
+    await run(()async{
+      if(needsSteps){
+        await api.call('workouts/${workout['id']}/',method:'PATCH',body:{'steps':[
+          {'seconds':(workout['minutes'] as int)*60,'target':'open','intensity':'active','low':null,'high':null}
+        ]});
+        await load();
+      }
+      final saved=await api.saveWorkoutFit(workout['id'] as int);
+      if(saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('FIT guardado. Transfiérelo al Garmin compatible.')));
+    });
   }
-  Future<void> exportWorkout(Map workout)=>run(()async{
-    final saved=await api.saveWorkoutFit(workout['id'] as int);
-    if(saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('FIT guardado. Transfiérelo al Garmin compatible.')));
-  });
-  Widget workoutCard(Map e)=>Card(child:Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['minutes']} min\n${e['description']}'),
-      trailing:Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();}))),
-    Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      for(final step in e['steps']??[]) Text(stepText(step)),
-      if(e['actual_minutes']!=null||e['rpe']!=null)Text('Declarado: ${e['actual_minutes']??'—'} min · RPE ${e['rpe']??'—'}/10'),
-      if((e['feedback']??'').isNotEmpty)Text(e['feedback']),
-      Wrap(spacing:8,runSpacing:8,children:[
-        OutlinedButton(onPressed:busy||demo?null:()=>editSteps(e),child:const Text('Editar pasos')),
-        OutlinedButton(onPressed:busy||demo?null:()=>editFeedback(e),child:const Text('Sensaciones')),
-        FilledButton.icon(key:ValueKey('save-fit-${e['id']}'),onPressed:busy||demo||(e['steps']??[]).isEmpty?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Guardar FIT')),
+  Widget workoutCard(Map e)=>Card(key:ValueKey('planned-${e['id']}'),child:Padding(
+    padding:const EdgeInsets.fromLTRB(12,10,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(e['title'],style:Theme.of(context).textTheme.titleMedium),
+      Text('${e['date']} · ${e['minutes']} min'),
+      if((e['description']??'').isNotEmpty)Text(e['description']),
+      Wrap(spacing:4,runSpacing:4,children:[
+        TextButton.icon(key:ValueKey('edit-workout-${e['id']}'),onPressed:busy||demo?null:()=>editWorkout(e),icon:const Icon(Icons.edit_outlined),label:const Text('Editar')),
+        TextButton.icon(key:ValueKey('delete-workout-${e['id']}'),onPressed:busy||demo?null:()=>deleteWorkout(e),icon:const Icon(Icons.delete_outline),label:const Text('Borrar')),
+        FilledButton.icon(key:ValueKey('save-fit-${e['id']}'),onPressed:busy||demo?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Descargar FIT')),
       ])
-    ])),
-  ])));
+    ])));
+  Widget planPage()=>MonthlyPlan(anchor:planMonth,workouts:entries,busy:busy,buildWorkout:workoutCard,
+    onMove:(delta)=>setState(()=>planMonth=DateTime(planMonth.year,planMonth.month+delta,1)));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==2) FilledButton.icon(onPressed:busy||demo?null:addEntry,icon:const Icon(Icons.add),label:const Text('Añadir')),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
     if(tab==1&&!demo)garminProgress(),
-    if(tab==2)Wrap(spacing:8,runSpacing:4,children:[OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingCalendar=true),icon:const Icon(Icons.calendar_month),label:const Text('Calendario')),OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingSeason=true),icon:const Icon(Icons.timeline),label:const Text('Temporada')),OutlinedButton.icon(onPressed:busy?null:openCompetitions,icon:const Icon(Icons.flag),label:const Text('Mis competiciones'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     if(tab==1) ActivityHistory(entries:entries)
-    else for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    else for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
     if(tab==1&&!demo&&activityOffset!=null)OutlinedButton(onPressed:busy||garminPending?null:()=>run(()=>loadActivities(more:true)),child:const Text('Ver más actividades')),
   ]);
   Widget coachPage()=>LocalCoachPage(
@@ -480,11 +474,12 @@ class _ClubHomeState extends State<ClubHome> {
     final logged=!restoring&&(demo||api.token.isNotEmpty);
     return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[IconButton(icon:const Icon(Icons.help_outline),tooltip:'Manual de usuario',onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const UserGuide()))),if(logged)PopupMenuButton<String>(icon:const Icon(Icons.account_circle_outlined),tooltip:'Mi cuenta',enabled:!busy,onSelected:accountAction,itemBuilder:(_)=>[
       PopupMenuItem(enabled:!demo,value:'profile',child:const ListTile(leading:Icon(Icons.person_outline),title:Text('Configurar usuario'))),
+      const PopupMenuItem(value:'competitions',child:ListTile(leading:Icon(Icons.flag_outlined),title:Text('Mis competiciones'))),
       PopupMenuItem(enabled:!demo,value:'password',child:const ListTile(leading:Icon(Icons.lock_outline),title:Text('Cambiar contraseña'))),
       const PopupMenuDivider(),
       const PopupMenuItem(value:'logout',child:ListTile(leading:Icon(Icons.logout),title:Text('Cerrar sesión'))),
     ])]),
-      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions-$showingCalendar-$showingSeason':'login'),padding:const EdgeInsets.all(16),children:[
+      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
@@ -498,9 +493,9 @@ class _ClubHomeState extends State<ClubHome> {
           CheckboxListTile(contentPadding:EdgeInsets.zero,value:remember,onChanged:busy?null:(v)=>setState(()=>remember=v??false),title:const Text('Mantener sesión iniciada'),subtitle:const Text('Solo en tu dispositivo personal.')),
           FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))
         ]]
-        else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2&&showingCompetitions)competitionPage() else if(tab==2&&showingCalendar)TrainingCalendar(fetch:fetchCalendar,link:linkCalendar,demo:demo,onBack:()=>run(()async{showingCalendar=false;await load();})) else if(tab==2&&showingSeason)SeasonPage(call:api.call,demo:demo,onBack:()=>setState((){showingSeason=false;})) else feed()
+        else if(showingCompetitions)competitionPage() else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2)planPage() else feed()
       ])),
-      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{garminPoll?.cancel();tab=i;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();}),destinations:const [
+      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{garminPoll?.cancel();tab=i;showingPerformance=false;showingCompetitions=false;entries=[];await load();}),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);
   }
 }

@@ -31,8 +31,8 @@ const guideSections=<GuideSection>[
     'TSS, CTL, ATL y TSB son estimaciones derivadas de potencia con datos disponibles. TRIMP es una medida de carga por pulso muestreado y no equivale a TSS. Un guion indica dato ausente, no cero. La cobertura puede ser parcial.',
   ]),
   GuideSection('Competiciones y calendario',Icons.flag_outlined,[
-    'Desde Plan → Mis competiciones o Inicio → Mis objetivos, añade el nombre, fecha, modalidad, distancia, desnivel y prioridad A (principal), B (secundaria) o C (preparación).',
-    'Plan → Temporada permite registrar bloques previstos de base, desarrollo, trabajo específico, puesta a punto y recuperación. En Calendario puedes consultar las sesiones e identificar actividades vinculadas.',
+    'Desde Mi cuenta → Mis competiciones o Inicio → Mis objetivos, añade el nombre, fecha, modalidad, distancia, desnivel y prioridad A (principal), B (secundaria) o C (preparación).',
+    'Plan muestra el calendario mensual y la lista de sesiones del mes visible. Usa las flechas para cambiar de mes. Cada sesión se puede editar, borrar o descargar como FIT.',
     'Inicio calcula la cuenta atrás de la siguiente competición y de la principal. Los avisos de descanso o duración comparan el plan con los límites de tu perfil. No son un diagnóstico ni una predicción de rendimiento.',
   ]),
   GuideSection('Entrenador autónomo (piloto)',Icons.auto_awesome,[
@@ -43,12 +43,12 @@ const guideSections=<GuideSection>[
     'Pulsa Añadir propuesta al calendario y confirma si estás conforme. No se modifica ninguna sesión existente. Si cambian los datos, vuelve a generar. Puedes exportar los FIT desde Plan.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
-    'En Plan, Editar pasos permite definir los intervalos de una sesión y Guardar FIT descarga el entrenamiento cuando los pasos temporizados son válidos. La suma de los pasos debe coincidir con la duración total.',
+    'En Plan → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
     'En un Garmin compatible, transfiere el FIT al dispositivo según su procedimiento (por ejemplo, por USB a Garmin/NewFiles en fēnix 6). No hay envío automático a Garmin Connect; verifica el entrenamiento en el dispositivo.',
   ]),
   GuideSection('Seguimiento y sensaciones',Icons.favorite_border,[
     'Desde Inicio puedes registrar voluntariamente sueño, piernas, estrés y motivación. La escala va de 1 (menos favorable) a 5 (más favorable); deja vacío lo que no conozcas.',
-    'En Plan, marca las sesiones realizadas, vincula una actividad cuando corresponda y registra minutos reales, RPE de 0 a 10 y comentarios.',
+    'Los registros previos de seguimiento se conservan; la nueva pestaña Plan se centra en consultar y editar los entrenamientos previstos.',
     'RPE expresa esfuerzo percibido. El diario no es un examen médico ni una puntuación automática de preparación. El entrenador local considera las percepciones recientes.',
   ]),
   GuideSection('Club, privacidad y ayuda',Icons.help_outline,[
@@ -66,7 +66,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.20.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.22.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(
