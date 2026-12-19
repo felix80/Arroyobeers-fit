@@ -1,0 +1,18 @@
+[Unit]
+Description=Arroyobeers-fit - actualización privada de DuckDNS
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/home/felix/.config/arroyobeers-fit/duckdns.json
+
+[Service]
+Type=oneshot
+User=felix
+Group=felix
+Environment=HOME=/home/felix
+ExecStart=/usr/bin/python3 /home/felix/arroyobeers-fit/deploy/raspberry/duckdns.py
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only

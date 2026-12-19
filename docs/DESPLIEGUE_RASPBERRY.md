@@ -57,6 +57,34 @@ Elegir un nombre DNS (p. ej. subdominio gratuito de DuckDNS, si está disponible
 Si se usa DDNS, configurar la actualización por HTTPS y guardar el token fuera
 del repositorio sin compartirlo por chat. Un nombre DNS no salta CGNAT.
 
+### Preparar DuckDNS sin abrir puertos
+
+Con el dominio creado, desde una terminal interactiva de la Raspberry:
+
+```bash
+cd ~/arroyobeers-fit
+python3 deploy/raspberry/duckdns.py --configure
+python3 deploy/raspberry/duckdns.py
+sudo install -m 644 deploy/raspberry/arroyobeers-duckdns.service /etc/systemd/system/
+sudo install -m 644 deploy/raspberry/arroyobeers-duckdns.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now arroyobeers-duckdns.timer
+systemctl list-timers arroyobeers-duckdns.timer --no-pager
+```
+
+Ejecutar los comandos con sudo uno a uno. El token se introduce sin eco y se
+guarda en ~/.config/arroyobeers-fit/duckdns.json (0600), no en los argumentos
+del proceso, el historial de comandos, Git ni el diario del servicio. El
+actualizador HTTPS no sigue redirecciones y no registra excepciones de red
+que puedan contener credenciales. DuckDNS detecta la IPv4 de salida. Si
+responde OK, solo confirma la actualización de DNS: incluso bajo CGNAT
+puede registrar la IP pública compartida, sin permitir conexiones entrantes.
+No habilitar Caddy ni abrir puertos hasta confirmar la IP WAN pública.
+El temporizador se puede detener con
+`sudo systemctl disable --now arroyobeers-duckdns.timer`.
+Para renovar el token, repetir --configure. No reenviar capturas de la
+página de DuckDNS que enseñen el token.
+
 Instalar Caddy desde el repositorio de Debian o las instrucciones oficiales,
 comprobar la versión instalada y validar la configuración antes de activarla.
 Usar Caddyfile.example como plantilla: reemplazar example.invalid por el nombre
