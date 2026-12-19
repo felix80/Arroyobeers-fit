@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'advanced_performance.dart';
+import 'training_focus.dart';
 
 String display(dynamic value) => value == null ? '—' : value.toString();
 
@@ -72,6 +73,7 @@ class PerformancePanel extends StatelessWidget {
           Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(display(trend.first['date'])),Text(display(trend.last['date']))]),
         ]else const Text('Sin historial suficiente para mostrar la carga.'),
       ]),
+      if(data['observed_records'] is Map)ObservedRecords(data:data['observed_records']),
       section('Curva de potencia máxima',[
         const Text('Mejor potencia media continua observada para cada duración; eje de duración logarítmico. Las marcas no equivalen a un test máximo.'),
         if(curve.every((x)=>x['watts']==null&&x['previous_watts']==null))const Text('Sin tramos de potencia válidos todavía.'),

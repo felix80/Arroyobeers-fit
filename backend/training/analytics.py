@@ -90,3 +90,21 @@ def recent_overview(activities, history, hr_history, today):
         "days": daily,
         "notice": "Sin actividad registrada no significa descanso. Hoy es un día en curso. TSS y TRIMP muestreado son escalas independientes; la cobertura puede variar.",
     }
+
+
+def observed_records(activities, today):
+    """Nested calendar windows, only measured best efforts, no inferred maxima."""
+    rows = list(activities)
+    windows = []
+    for days in (30, 90, 365):
+        start = today-timedelta(days=days-1)
+        subset = _between(rows, start, today)
+        # Stable tie-break: most recent observed date.
+        subset.sort(key=lambda a: a.date, reverse=True)
+        curve = best_curve(subset)
+        windows.append({"days": days, "start": str(start), "end": str(today),
+                        "sessions": len(subset),
+                        "sessions_with_best": sum(bool((a.power_summary or {}).get("best")) for a in subset),
+                        "curve": curve})
+    return {"windows": windows,
+            "notice": "Mejores medias continuas observadas en los registros disponibles; ventanas solapadas, no récords de por vida ni estimaciones de FTP."}

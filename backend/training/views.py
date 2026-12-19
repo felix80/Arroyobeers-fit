@@ -16,7 +16,8 @@ from .authentication import expired
 from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
 from .metrics import performance
-from .analytics import advanced_analytics, recent_overview
+from .analytics import advanced_analytics, recent_overview, observed_records
+from .focus import training_focus
 from .wellbeing import FIELDS as WELLBEING_FIELDS, wellbeing_rows, coach_wellbeing
 from .workout_fit import encode_workout
 from django.http import HttpResponse
@@ -72,6 +73,7 @@ def dashboard(request):
         "username":request.user.username,"profile":ProfileSerializer(p).data,
         "week":{**overview["current"],"period_days":7},"overview":overview,
         "wellbeing":{"today":str(today),"records":records},
+        "training_focus":training_focus(request.user,p,today,include_titles=True),
         "next_workout":WorkoutSerializer(next_workout).data if next_workout else None,
         "integrations":{"garmin":"personal_imported" if Activity.objects.filter(user=request.user,source="garmin").exists() else "pending","chatgpt":"manual_export"},
     })
@@ -272,6 +274,7 @@ def performance_dashboard(request):
     workouts=list(Workout.objects.filter(user=request.user,date__range=(today-timezone.timedelta(days=364),today)).select_related("linked_activity").defer("linked_activity__power_summary","linked_activity__heart_rate_summary"))
     planned=[w for w in workouts if start<=w.date<=today]
     result["advanced"]=advanced_analytics(activities,history,hr_history,workouts,today,days)
+    result["observed_records"]=observed_records(activities,today)
     from .calendar import calendar_summary
     result["adherence"]=calendar_summary(list(planned),[a for a in activities if a.date>=start],today)
     result["plan_comparison"]={"planned_minutes":sum(w.minutes for w in planned),

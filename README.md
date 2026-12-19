@@ -284,3 +284,11 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
   a iniciar API y temporizadores. Mantener el dominio, claves y Caddy actuales.
   No invitar a otros socios hasta resolver autorización Garmin multiusuario,
   privacidad, pruebas de capacidad y firma de APK.
+
+## v0.16.0 — Prioridades a corto plazo
+
+- Inicio: próxima competición y próxima de prioridad A, cuenta atrás en días de calendario, semana actual y próxima de lunes a domingo, minutos previstos frente al objetivo del perfil, cumplimiento declarado hasta hoy y avisos por descanso/límite diario.
+- Accesos directos al entrenador para revisar la semana, preparar el objetivo y preparar la siguiente semana con fechas exactas. El informe integra estos datos y mejores esfuerzos observados; no envía datos automáticamente ni modifica el calendario sin confirmación. Las sensaciones privadas siguen siendo opcionales.
+- Rendimiento: tabla de mejores potencias medias continuas observadas en los últimos 30, 90 y 365 días, fechas y cobertura por ventana. No son récords de por vida ni estimaciones de FTP; sin muestras válidas, guion.
+- Sin cambios en esquema de la base de datos. No requiere instalar dependencias nuevas. Actualizar servidor y APK; no exponer SSH ni modificar Caddy. La sincronización Garmin personal existente no cambia.
+- Validar desde Android: registrar una competición futura en Plan, comprobar cuenta atrás y prioridad; revisar una semana con límites declarados, preparar el contexto y comprobar fechas; abrir Rendimiento y comprobar las marcas. Para importar una propuesta, usar la previsualización y confirmar explícitamente. No usar con nuevos socios hasta validar autorización Garmin, privacidad y rendimiento multiusuario.

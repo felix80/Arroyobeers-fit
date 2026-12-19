@@ -9,7 +9,8 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from .models import Activity, Event, FTPRecord, Profile, Workout, Competition, SeasonBlock, HRThresholdRecord
 from .calendar import calendar_summary
-from .analytics import advanced_analytics, recent_overview
+from .focus import training_focus
+from .analytics import observed_records, advanced_analytics, recent_overview
 from .metrics import performance, effective_ftp, activity_metrics
 from .heart_rate import user_hr_metrics
 from .workout_fit import validate_steps
@@ -132,6 +133,7 @@ Si el ciclista solicita importar una semana, termina con UN bloque JSON independ
 Para exportar a Garmin, incluye steps con máximo 50 pasos temporizados, suma de segundos igual a minutes×60, target open (low y high null), power (vatios absolutos confirmados) o heart_rate (ppm individuales confirmados), intensity active/rest/warmup/cooldown/recovery/interval. No inventes objetivos numéricos; si no se conocen, usa open y describe el esfuerzo en RPE. Expande las repeticiones en pasos separados. Si no puedes estructurar la sesión, omite steps y no será exportable a FIT. Las sesiones deben estar dentro de los próximos 14 días (incluido hoy), un máximo de 7 sesiones en una ventana de 7 días, una por fecha, entre 1 y 360 minutos. Omite días de descanso del JSON, pero descríbelos en el texto. No sobreescribas sesiones existentes. No generes el bloque si solo se solicita análisis o si necesitas datos adicionales.
 El análisis avanzado compara ventanas de igual duración con registros disponibles, no garantiza que ambas tengan idéntica cobertura. Las semanas primera y última pueden ser parciales. La curva de potencia compara máximos observados por duración, no estima FTP ni potencia crítica ni demuestra una mejora fisiológica causal. No deduzcas desacople cardíaco o durabilidad sin series crudas.
 La vinculación de actividad es una asociación confirmada por el usuario, no demuestra que cumpliera los intervalos. La tasa de sesiones marcadas como realizadas no mide calidad; no penalices los días sin anotaciones. Los bloques de temporada son objetivos previstos, no entrenamiento realizado. Respeta las restricciones explícitas de descanso y duración.
+training_focus indica fechas exactas de la semana actual y próxima (lunes a domingo), competiciones próximas y plan ya registrado. Para la próxima semana usa esas fechas si el usuario no indica otras. Evita proponer sesiones en fechas ocupadas para importar; señala conflictos y alternativas en texto. Los avisos de descanso y duración comparan el plan con el perfil, no diagnostican fatiga. observed_records compara mejores esfuerzos observados en ventanas solapadas de 30, 90 y 365 días; no deduzcas mejora fisiológica, FTP o récords absolutos de ellos.
 La propuesta no se añade automáticamente al calendario: el ciclista debe comprobarla y aceptarla explícitamente.
 """
 
@@ -181,6 +183,8 @@ def build_context(user, question, task, feedback, today=None):
         "profile":ProfileSerializer(profile).data,
         "profile_ftp_confirmed":next((r.watts for r in reversed(history) if r.date<=today),None),
         "intensity_data_coverage":coverage,
+        "training_focus":training_focus(user,profile,today),
+        "observed_records":observed_records(activities,today),
         "heart_rate":user_hr_metrics(user,activities,today,30),
         "week":analysis["week"],"recent_overview":recent_overview(activities,history,hr_history,today),"recent_activities":recent_rows,"recent_total":len(recent),
         "planned_sessions":planned,"joined_events":events,"competitions":competitions,"session_feedback":feedback_rows,"season_blocks":blocks,"adherence_30_days":calendar_summary(past_workouts,period,today),"advanced_30_days":advanced,

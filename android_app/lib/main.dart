@@ -1,3 +1,4 @@
+import 'training_focus.dart';
 import 'session.dart';
 import 'training_overview.dart';
 import 'wellbeing.dart';
@@ -185,6 +186,7 @@ class _ClubHomeState extends State<ClubHome> {
     if(tab==0){
       final overview=demoOverview(DateTime.parse(today));
       dashboard={'username':'Ciclista demo','profile':{'ftp':230,'weekly_hours':8,'goals':'Ejemplo ficticio','availability':'Ejemplo ficticio'},'week':overview['current'],'overview':overview,
+        'training_focus':demoFocus(DateTime.parse(today)),
         'wellbeing':{'today':today,'records':[{'date':today,'sleep':4,'legs':3,'stress':null,'motivation':4}]},
         'next_workout':{'title':'Rodillo (ejemplo)','date':today,'minutes':60}};
     }else if(tab==1){
@@ -283,6 +285,7 @@ class _ClubHomeState extends State<ClubHome> {
       ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
       const SizedBox(height:8),
       FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
+      if(dashboard['training_focus'] is Map)TrainingFocus(data:dashboard['training_focus'],onCoach:busy?null:focusCoach,onGoals:busy?null:()=>openCompetitions(fromHome:true)),
       if(dashboard['overview'] is Map)TrainingOverview(data:dashboard['overview']),
       if(wellbeing is Map)WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing,onCoach:busy?null:recoveryCoach),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
@@ -309,6 +312,12 @@ class _ClubHomeState extends State<ClubHome> {
       coach='';
     });
   }
+  void focusCoach(String task,String query){
+    setState((){
+      tab=3;showingCoachHistory=false;showingPerformance=false;coachTask=task;includeWellbeing=false;
+      question.text=query;feedback.clear();coach='';planJson.clear();planPreview=null;pendingPlan=null;
+    });
+  }
   void recoveryCoach(){
     setState((){
       tab=3;showingCoachHistory=false;showingPerformance=false;coachTask='review';includeWellbeing=false;
@@ -320,7 +329,8 @@ class _ClubHomeState extends State<ClubHome> {
     final body=await athleteDialog(context,Map.from(dashboard['profile']??{}),'profile');
     if(body!=null&&mounted)await run(()async{await api.call('profile/',method:'PATCH',body:body);coach='';await load();});
   }
-  Future<void> openCompetitions()=>run(()async{
+  Future<void> openCompetitions({bool fromHome=false})=>run(()async{
+    if(fromHome){tab=2;showingPerformance=false;showingCalendar=false;showingSeason=false;entries=[];await load();}
     competitions=demo?[{'id':1,'title':'Competición de ejemplo','date':DateTime.now().toIso8601String().substring(0,10),'discipline':'mtb','distance_km':70,'elevation_m':1500,'priority':'A','notes':'Datos ficticios.'}]:List<dynamic>.from(await api.call('competitions/'));
     showingCompetitions=true;
   });
@@ -539,7 +549,7 @@ class _ClubHomeState extends State<ClubHome> {
     const SizedBox(height:16),
     OutlinedButton.icon(onPressed:busy?null:openCoachHistory,icon:const Icon(Icons.history),label:Text('Historial y notas (${selectedNotes.length})')),
     const SizedBox(height:12),
-    DropdownButtonFormField<String>(initialValue:coachTask,isExpanded:true,decoration:const InputDecoration(labelText:'Objetivo de la consulta',border:OutlineInputBorder()),
+    DropdownButtonFormField<String>(key:ValueKey(coachTask),initialValue:coachTask,isExpanded:true,decoration:const InputDecoration(labelText:'Objetivo de la consulta',border:OutlineInputBorder()),
       items:const [DropdownMenuItem(value:'review',child:Text('Analizar mi rendimiento',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'week',child:Text('Planificar la semana',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'season',child:Text('Planificar temporada',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'adapt',child:Text('Adaptar próxima semana',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'event',child:Text('Preparar competiciones',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'question',child:Text('Consulta libre',maxLines:1,overflow:TextOverflow.ellipsis))],
       onChanged:busy?null:(v)=>setState((){coachTask=v!;question.clear();coach='';})),
     const SizedBox(height:12),
