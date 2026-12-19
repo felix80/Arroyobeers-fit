@@ -110,12 +110,15 @@ void main() {
     final reply=find.byKey(const ValueKey('coach-reply'));
     Future<void> tapText(String title) async {
       final target=find.text(title);
-      await tester.ensureVisible(target);
+      await Scrollable.ensureVisible(tester.element(target),alignment:0.35);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(),findsOneWidget);
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
     Future<void> inputReply(String value) async {
       await tester.ensureVisible(reply);
+      await tester.pumpAndSettle();
       await tester.enterText(reply,value);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
