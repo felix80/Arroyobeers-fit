@@ -194,13 +194,13 @@ void main() {
         return http.Response(jsonEncode({'activities':[
           activity(2,'Salida noviembre','2026-11-12'),
           activity(3,'Salida diciembre','2026-12-10'),
-        ],'next_offset':50}),200);
+        ],'next_offset':50}),200,headers:{'content-type':'application/json; charset=utf-8'});
       }
       expect(request.url.queryParameters['offset'],'50');
       return http.Response(jsonEncode({'activities':[
         activity(1,'Rodillo noviembre','2026-11-01'),
         activity(4,'Salida año anterior','2025-12-20'),
-      ],'next_offset':null}),200);
+      ],'next_offset':null}),200,headers:{'content-type':'application/json; charset=utf-8'});
     });
     await tester.pumpWidget(MaterialApp(home:ClubHome(client:client)));
     await tester.pumpAndSettle();
