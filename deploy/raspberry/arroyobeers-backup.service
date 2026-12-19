@@ -1,0 +1,16 @@
+[Unit]
+Description=Arroyobeers-fit - copia de seguridad SQLite verificada
+
+[Service]
+Type=oneshot
+User=felix
+Group=felix
+WorkingDirectory=/home/felix/arroyobeers-fit/backend
+EnvironmentFile=/home/felix/.config/arroyobeers-fit/server.env
+Environment=HOME=/home/felix
+ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/python manage.py backup_database
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

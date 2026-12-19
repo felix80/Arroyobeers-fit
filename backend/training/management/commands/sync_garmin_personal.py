@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand,CommandError
 from django.db import IntegrityError
+from training.maintenance import record_sync_event
 from training.garmin_personal import GarminError,PersonalAPI,load_config,sync
 
 class Command(BaseCommand):
@@ -12,9 +13,15 @@ class Command(BaseCommand):
         parser.add_argument("--backfill-hr",action="store_true")
         parser.add_argument("--backfill-power",action="store_true")
         parser.add_argument("--max-pages",type=int,default=25)
+    def record(self,status,result=None):
+        try:
+            record_sync_event(status,result)
+        except (OSError, ValueError, TypeError):
+            self.stderr.write("Garmin: no se pudo guardar el diagnóstico local.")
     def handle(self,*args,**options):
         if settings.DEBUG:
             raise CommandError("Detén el servidor de pruebas y utiliza DJANGO_DEBUG=0 antes de sincronizar datos personales.")
+        self.record("started")
         try:
             cfg=load_config()
             user=get_user_model().objects.get(username=cfg["username"],is_active=True,is_superuser=False)
@@ -22,9 +29,19 @@ class Command(BaseCommand):
                 raise GarminError("No se guardan datos Garmin personales en la cuenta demo.")
             result=sync(PersonalAPI(cfg["api_key"]),user,options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"])
         except get_user_model().DoesNotExist:
+            self.record("account_invalid")
             raise CommandError("No existe la cuenta personal activa configurada.") from None
         except GarminError as exc:
+            self.record("garmin_error")
             raise CommandError(str(exc)) from None
         except IntegrityError:
+            self.record("db_conflict")
             raise CommandError("Conflicto de actividad; repite la sincronización.") from None
+        except KeyboardInterrupt:
+            self.record("interrupted")
+            raise CommandError("Sincronización interrumpida.") from None
+        except Exception:
+            self.record("unexpected")
+            raise CommandError("Error inesperado en la sincronización. No se han registrado datos privados.") from None
+        self.record("ok",result)
         self.stdout.write(self.style.SUCCESS("Garmin: "+", ".join(f"{k}={v}" for k,v in result.items())))

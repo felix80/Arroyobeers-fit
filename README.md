@@ -224,3 +224,11 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - Seguir [la guía de despliegue por fases](docs/DESPLIEGUE_RASPBERRY.md).
   No abrir puertos hasta confirmar salida de CGNAT, validar configuración TLS
   y preparar el firewall. Falta prueba en el equipo real y con HTTPS externo.
+
+## v0.13.0 — Mantenimiento privado de la Raspberry
+
+- Copia online SQLite diaria, comprobación de integridad, siete instantáneas privadas y temporizador.
+- Restauración preparada por separado y aplicación explícita offline con copia de emergencia y revocación de sesiones.
+- Diagnóstico de recursos y servicios, y últimos resultados de Garmin sin claves ni identificadores.
+- Gestión de socios por consola local (alta, listado, cambio de contraseña, baja lógica/reactivación), sin conceder privilegios ni acceso Garmin automático.
+- Sin cambios del APK ni nuevas migraciones. Ver [guía de mantenimiento](docs/MANTENIMIENTO_RASPBERRY.md). Las copias locales no están cifradas ni protegen del fallo de la microSD; todavía falta recuperación y respaldo externo en el equipo físico.

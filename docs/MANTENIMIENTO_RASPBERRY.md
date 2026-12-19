@@ -1,0 +1,142 @@
+# Mantenimiento local de Arroyobeers-fit (v0.13.0)
+
+No se publica una interfaz de administración en Internet. El administrador
+opera por SSH/ConnectBot con su cuenta Linux. No se requieren cambios del APK
+v0.11.0 ni migraciones nuevas. Los comandos de mantenimiento privado requieren
+la configuración de producción original; conservar server.env y
+garmin-personal.json fuera de Git y nunca compartir credenciales.
+
+## Copias automáticas
+
+```bash
+cd ~/arroyobeers-fit/backend
+source .venv/bin/activate
+set -a
+. ~/.config/arroyobeers-fit/server.env
+set +a
+python manage.py backup_database
+python manage.py ops_report
+```
+
+Usa SQLite Online Backup (https://www.sqlite.org/backup.html), verifica integridad
+y claves foráneas, y publica un único archivo privado de forma atómica.
+Puede ejecutarse con la API y Garmin en marcha. Guarda las siete copias
+automáticas más recientes en ~/backups-arroyobeers/automatic (0700).
+No borra archivos manuales, ni los de restauración de emergencia.
+No es una copia de otros archivos de configuración: no incluye claves Garmin,
+DuckDNS, Caddy ni la clave secreta de Django. Sí contiene los datos privados
+de la base de datos (incluidas las credenciales de sesión vigentes).
+No está cifrada y no protege ante daño de la microSD, robo o incendio.
+Antes de invitar al club, guardar una copia cifrada en otro dispositivo,
+proteger y respaldar las configuraciones secretas por separado y probar la
+recuperación fuera de la Raspberry. No subir copias a GitHub.
+Revisar el espacio de disco periódicamente; si una copia falla, no se purgan
+las antiguas. La rotación conserva siete archivos, no garantiza siete días
+distintos si se ejecuta manualmente varias veces el mismo día.
+
+Instalación del servicio del usuario felix (03:30 hora local con hasta cinco
+minutos de retardo; si la Pi estuvo apagada, se recupera una ejecución omitida):
+
+```bash
+cd ~/arroyobeers-fit
+sudo install -m 644 deploy/raspberry/arroyobeers-backup.service deploy/raspberry/arroyobeers-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now arroyobeers-backup.timer
+systemctl list-timers arroyobeers-backup.timer --no-pager
+```
+
+Ejecuta los comandos sudo individualmente. Para una prueba del servicio:
+`sudo systemctl start arroyobeers-backup.service`.
+Consultar `sudo journalctl -u arroyobeers-backup.service -n 15 --no-pager`.
+La copia se realiza con el usuario propietario, no como root.
+
+## Restauración segura, en dos fases
+
+Fase 1, comprobación no destructiva, con los servicios activos si se desea:
+
+```bash
+python manage.py prepare_restore /ruta/a/la/copia.sqlite3
+```
+
+El comando prepara una nueva copia en ~/backups-arroyobeers/restore, valida su
+integridad y elimina los tokens de API y sesiones web de esa copia para evitar
+reactivar sesiones antiguas. No cambia la base activa.
+Para probar el sistema basta esta fase; NO aplicar una restauración real
+solo para verificar que la versión funciona.
+
+Fase 2, **solo si se desea recuperar esa fecha y perder los cambios posteriores**:
+anotar la ruta de la copia preparada, comprobar que el esquema corresponde a la
+versión actual del software, avisar a los usuarios, y detener API y temporizadores.
+
+```bash
+sudo systemctl stop arroyobeers-garmin.timer arroyobeers-backup.timer
+systemctl is-active arroyobeers-garmin.service arroyobeers-backup.service
+sudo systemctl stop arroyobeers-api.service
+```
+
+Esperar a que ambos servicios one-shot indiquen inactive.
+No ejecutar con sincronizaciones manuales, otros procesos Django, ni sesiones
+que tengan abierto SQLite. El comando requiere systemctl y fuser (paquete
+psmisc, instalarlo desde Debian si falta), verifica cinco unidades inactivas y
+rechaza diarios WAL/SHM/journal pendientes o una base abierta. Si un servicio
+está failed, revisar el error y confirmar que esté realmente detenido antes de
+restablecer su estado. No borrar archivos WAL ni forzar comprobaciones.
+Los controles ayudan a detectar usos habituales, pero no sustituyen mantener
+parados todos los procesos que puedan acceder a SQLite.
+
+```bash
+python manage.py apply_restore /ruta/restore-ready-FECHA.sqlite3 --confirm
+python manage.py check
+python manage.py showmigrations
+python manage.py performance_report felix
+sudo systemctl start arroyobeers-api.service
+sudo systemctl enable --now arroyobeers-garmin.timer
+sudo systemctl enable --now arroyobeers-backup.timer
+```
+
+Sustituir la ruta por la que devuelve prepare_restore. No pegar el bloque
+completo sin revisar cada resultado. Si falla cualquier paso, no reiniciar.
+El comando comprueba migraciones finales aplicadas y genera una copia
+pre-restore de emergencia antes del reemplazo atómico. Copias de otros esquemas
+requieren una migración separada; no forzar. Restaurar una fecha no recupera
+cambios posteriores y puede recuperar estados de cuentas anteriores; revisar
+altas/bajas y obligar a los usuarios a iniciar sesión nuevamente. Si falta o
+está dañada la base activa, conservar sus restos antes de recuperación manual.
+No reutilizar tokens de la copia de emergencia.
+
+## Diagnóstico local
+
+```bash
+python manage.py ops_report
+sudo journalctl -u arroyobeers-garmin.service -n 25 --no-pager
+```
+
+Muestra temperatura de la zona térmica (si está disponible), RAM, espacio,
+uptime, estado de servicios y últimas copias. Garmin conserva las últimas
+20 anotaciones de inicio/resultado en un archivo 0600 fuera de Git; solo fecha
+UTC, estado genérico y contadores permitidos. No registra claves, tokens de
+Garmin, IDs ni rutas de las actividades. Si hay una terminación abrupta, puede
+quedar el inicio sin resultado; consultar systemd. No es un sistema de alertas
+remoto ni detección automática de sobrecalentamiento.
+
+## Gestión local de socios
+
+```bash
+python manage.py club_members list
+python manage.py club_members create nombre_socio
+python manage.py club_members password nombre_socio
+python manage.py club_members disable nombre_socio
+python manage.py club_members enable nombre_socio
+```
+
+La interfaz de gestión es una consola local, no una pantalla del APK.
+Los comandos de alta y contraseña piden dos veces una contraseña sin eco y
+aplican los validadores de Django. El alta crea una cuenta normal sin privilegios
+ni una conexión Garmin automática. La baja lógica conserva los datos y revoca
+el token; el cambio de contraseña también revoca el token. No se pueden gestionar
+por estos comandos cuentas de administración ni demo. El listado cuenta las
+actividades ya importadas de Garmin; no afirma que exista autorización actual.
+No crear cuentas reales ni recoger claves Garmin de terceros hasta aclarar
+autorización multiusuario, privacidad, copias externas, seguridad y capacidad
+de servicio. Las contraseñas se entregan por un canal seguro y separado; no
+enviar por GitHub ni en capturas.
