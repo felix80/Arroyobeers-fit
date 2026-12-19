@@ -2,7 +2,7 @@ import re
 from django.utils import timezone
 from django.shortcuts import render
 from rest_framework import viewsets, status
-from rest_framework.decorators import api_view, action
+from rest_framework.decorators import api_view, action, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser
 from django.db import IntegrityError, transaction
@@ -10,6 +10,8 @@ from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.permissions import AllowAny
+from .authentication import expired
 from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
 from .metrics import summarize, performance
@@ -19,8 +21,26 @@ from django.http import HttpResponse
 from .coach import build_context, build_prompt, TASKS, parse_plan, inspect_plan, accept_plan
 
 class Login(ObtainAuthToken):
+    authentication_classes=[]
     throttle_classes=[ScopedRateThrottle]
     throttle_scope="login"
+
+    def post(self, request, *args, **kwargs):
+        serializer=self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user=serializer.validated_data["user"]
+        with transaction.atomic():
+            token,_=Token.objects.get_or_create(user=user)
+            if expired(token):
+                token.delete()
+                token=Token.objects.create(user=user)
+        return Response({"token":token.key})
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def health(request):
+    return Response({"status":"ok"})
 
 @api_view(["POST"])
 def logout(request):

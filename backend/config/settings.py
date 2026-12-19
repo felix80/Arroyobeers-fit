@@ -8,8 +8,11 @@ if not SECRET_KEY:
     if DEBUG: SECRET_KEY = "local-development-only-do-not-deploy"
     else: raise ImproperlyConfigured("Set DJANGO_SECRET_KEY")
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+PUBLIC_API_ONLY = os.getenv("DJANGO_PUBLIC_API", "0") == "1"
+if PUBLIC_API_ONLY and (DEBUG or "*" in ALLOWED_HOSTS or any(not h or h.startswith(".") for h in ALLOWED_HOSTS)):
+    raise ImproperlyConfigured("Public API requires DEBUG=0 and explicit allowed hosts")
 INSTALLED_APPS = ["django.contrib.admin","django.contrib.auth","django.contrib.contenttypes","django.contrib.sessions","django.contrib.messages","django.contrib.staticfiles","rest_framework","rest_framework.authtoken","training"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware"]
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware","training.public_api.PublicAPIMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware"]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates","DIRS":[],"APP_DIRS":True,"OPTIONS":{"context_processors":["django.template.context_processors.request","django.contrib.auth.context_processors.auth","django.contrib.messages.context_processors.messages"]}}]
 WSGI_APPLICATION = "config.wsgi.application"
@@ -25,9 +28,18 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR/"staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["rest_framework.authentication.TokenAuthentication","rest_framework.authentication.SessionAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_THROTTLE_CLASSES":["rest_framework.throttling.UserRateThrottle"],"DEFAULT_THROTTLE_RATES":{"user":"180/min","login":"8/min"}}
+REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["training.authentication.ExpiringTokenAuthentication","rest_framework.authentication.SessionAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_THROTTLE_CLASSES":["rest_framework.throttling.UserRateThrottle"],"DEFAULT_THROTTLE_RATES":{"user":"180/min","login":"8/min"}}
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 3600
+
+if PUBLIC_API_ONLY:
+    # Gunicorn determines wsgi.url_scheme from Caddy on 127.0.0.1 only.
+    # No Django SECURE_PROXY_SSL_HEADER: do not trust raw client headers.
+    REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = ["training.authentication.ExpiringTokenAuthentication"]
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
+    REST_FRAMEWORK["NUM_PROXIES"] = 1
+    DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
+    FILE_UPLOAD_PERMISSIONS = 0o600

@@ -1,0 +1,20 @@
+# Replace example.invalid with the actual DNS name before installing this file.
+# No admin, static assets or debug web UI are published.
+https://example.invalid {
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+    }
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8000 {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-For {remote_host}
+            header_up -Forwarded
+            header_up -X-Forwarded-Host
+        }
+    }
+    handle {
+        respond 404
+    }
+}

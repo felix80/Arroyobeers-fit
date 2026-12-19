@@ -1,0 +1,22 @@
+[Unit]
+Description=Arroyobeers-fit - API privada detrás de Caddy
+After=network.target
+
+[Service]
+Type=simple
+User=felix
+Group=felix
+WorkingDirectory=/home/felix/arroyobeers-fit/backend
+EnvironmentFile=/home/felix/.config/arroyobeers-fit/server.env
+Environment=HOME=/home/felix
+EnvironmentFile=/home/felix/.config/arroyobeers-fit/api.env
+ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/gunicorn --config /home/felix/arroyobeers-fit/deploy/raspberry/gunicorn.conf.py config.wsgi:application
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

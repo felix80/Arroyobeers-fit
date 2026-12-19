@@ -211,3 +211,16 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - **Copiar y abrir ChatGPT** copia el informe y abre el enlace oficial; pégalo y envíalo tú en tu propia cuenta. No hay integración API, envío automático ni lectura de conversaciones de ChatGPT.
 - **Importar una semana propuesta** admite JSON directo o la respuesta completa con un único bloque JSON delimitado. La revisión y confirmación siguen siendo obligatorias y la validación del servidor no cambia.
 - Migración 0008 crea la tabla de notas privadas sin modificar los datos deportivos. Haz una copia de seguridad antes de migrar. La demostración solo usa una nota ficticia y no permite guardarla. El acceso personal sigue requiriendo HTTPS.
+
+## v0.12.0 — Preparación del acceso remoto
+
+- **Cambio solo del servidor:** el APK v0.11.0 sigue siendo compatible, sin migración nueva.
+- Gunicorn privado en 127.0.0.1:8000, perfil API exclusivo, host válido, HTTPS exigido
+  y acceso a administración/web/estáticos bloqueado. Caddyfile de ejemplo para
+  un futuro dominio real, sin publicarlo todavía.
+- Los tokens de acceso expiran a los siete días y se renuevan al iniciar sesión
+  con credenciales válidas. Las respuestas API no deben cachearse. Se conserva
+  la limitación básica de login y se acota el tamaño de las peticiones.
+- Seguir [la guía de despliegue por fases](docs/DESPLIEGUE_RASPBERRY.md).
+  No abrir puertos hasta confirmar salida de CGNAT, validar configuración TLS
+  y preparar el firewall. Falta prueba en el equipo real y con HTTPS externo.
