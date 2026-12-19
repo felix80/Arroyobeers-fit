@@ -311,3 +311,6 @@ Menú Mi cuenta en todas las pestañas: perfil deportivo, cambio privado de cont
 
 ### v0.20.0 — Actualizar historial de ciclismo
 Actividad dispone de un único botón Actualizar para solicitar el historial completo que la API personal de Garmin devuelve, sin fechas de corte. El trabajo se ejecuta en segundo plano mediante la unidad path del mismo servicio existente; no duplica datos y avisa ante sincronización parcial. La lista se lee en páginas de 50 para no saturar la Raspberry. Es necesario instalar la unidad path y actualizar el servicio (ver [mantenimiento](docs/MANTENIMIENTO_RASPBERRY.md)). Solo la cuenta personal configurada; no cambia el entrenador ni el resto de la aplicación.
+
+### v0.21.0 — Historial agrupado y desplegable
+Actividad muestra título y fecha de cada salida, agrupada por año y mes en orden descendente. Toca la actividad para ver u ocultar sus métricas. La paginación reúne las actividades de un mismo mes aunque estén en distintas páginas. Sin cambios en la API, la base de datos o la sincronización Garmin respecto a v0.20.0.

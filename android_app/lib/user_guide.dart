@@ -23,6 +23,7 @@ const guideSections=<GuideSection>[
     'La sincronización personal Garmin se ejecuta en el servidor cuando el administrador la ha configurado para esa cuenta. Graba y sincroniza tu salida con Garmin Connect como de costumbre; después consulta Actividad.',
     'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio aún no se puede activar desde Android.',
     'Actividad → Actualizar solicita todo el historial de ciclismo de Garmin, sin restricción de fechas. La primera sincronización puede tardar; permanece en segundo plano aunque salgas de la pantalla. Las actividades existentes no se duplican.',
+    'Las actividades se agrupan por año y mes, de la más reciente a la más antigua. Toca el título o la flecha para desplegar u ocultar sus datos. Usa Ver más actividades para consultar fechas anteriores.',
   ]),
   GuideSection('Inicio y rendimiento',Icons.insights,[
     'Inicio muestra los últimos siete días, tus objetivos y calendario semanal, carga reciente, diario de sensaciones y próxima sesión.',

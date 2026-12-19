@@ -1,3 +1,4 @@
+import 'activity_history.dart';
 import 'local_coach.dart';
 import 'user_guide.dart';
 import 'training_focus.dart';
@@ -413,23 +414,6 @@ class _ClubHomeState extends State<ClubHome> {
       if(s['message']!=null)Text(s['message'].toString()),
     ])));
   }
-  String activitySubtitle(Map e){
-    final details=<String>['${e['date']} · ${e['minutes']} min · ${e['distance_km']} km'];
-    final metrics=<String>[
-      if(e['avg_power']!=null) 'Potencia media: ${e['avg_power']} W',
-      if(e['normalized_power']!=null) 'NP: ${e['normalized_power']} W',
-      if(e['avg_hr']!=null) 'FC: ${e['avg_hr']} ppm',
-      if(e['avg_cadence']!=null) 'Cadencia: ${e['avg_cadence']} rpm',
-      if(e['elevation_m']!=null) 'Desnivel: ${e['elevation_m']} m',
-      if(e['effective_ftp']!=null) 'FTP histórico: ${e['effective_ftp']} W',
-      if(e['metrics']?['if']!=null) 'IF: ${e['metrics']['if']}',
-      'TSS: ${e['metrics']?['tss']??'No disponible'}',
-    ];
-    details.addAll(metrics);
-    if(e['source']=='fit')details.add('Archivo FIT');
-    if(e['source']=='garmin')details.add('Garmin Connect · Importación automática');
-    return details.join('\n');
-  }
   String stepText(Map step){
     final target=step['target'];
     final unit=target=='power'?'W':'ppm';
@@ -483,7 +467,8 @@ class _ClubHomeState extends State<ClubHome> {
     if(tab==1&&!demo)garminProgress(),
     if(tab==2)Wrap(spacing:8,runSpacing:4,children:[OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingCalendar=true),icon:const Icon(Icons.calendar_month),label:const Text('Calendario')),OutlinedButton.icon(onPressed:busy?null:()=>setState(()=>showingSeason=true),icon:const Icon(Icons.timeline),label:const Text('Temporada')),OutlinedButton.icon(onPressed:busy?null:openCompetitions,icon:const Icon(Icons.flag),label:const Text('Mis competiciones'))]),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
-    for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text(tab==1?activitySubtitle(e):tab==2?'${e['date']} · ${e['minutes']} min\n${e['description']}':'${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==2?Checkbox(value:e['completed'],onChanged:busy||demo?null:(v)=>run(()async{await api.call('workouts/${e['id']}/',method:'PATCH',body:{'completed':v});await load();})):tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    if(tab==1) ActivityHistory(entries:entries)
+    else for(final e in entries) if(tab==2)workoutCard(e) else Card(child:ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
     if(tab==1&&!demo&&activityOffset!=null)OutlinedButton(onPressed:busy||garminPending?null:()=>run(()=>loadActivities(more:true)),child:const Text('Ver más actividades')),
   ]);
   Widget coachPage()=>LocalCoachPage(

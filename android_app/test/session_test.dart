@@ -174,4 +174,68 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('Actividad: agrupa años y meses, despliega métricas y conserva grupos al paginar',(tester)async{
+    tester.view.physicalSize=const Size(480,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    saved=SavedSession(clubServer,'rider',token).encode();
+    var pages=0;
+    Map<String,dynamic> activity(int id,String title,String date)=> {
+      'id':id,'title':title,'date':date,'minutes':60,'distance_km':25,
+      'avg_power':180,'avg_hr':145,'source':'garmin','metrics':{'tss':50}
+    };
+    final client=MockClient((request)async{
+      if(request.url.path=='/api/dashboard/')return http.Response('{"username":"rider"}',200);
+      if(request.url.path=='/api/garmin-history/')return http.Response('{"status":"idle"}',200);
+      expect(request.url.path,'/api/activities/');
+      pages++;
+      if(request.url.queryParameters['offset']=='0'){
+        return http.Response(jsonEncode({'activities':[
+          activity(2,'Salida noviembre','2026-11-12'),
+          activity(3,'Salida diciembre','2026-12-10'),
+        ],'next_offset':50}),200);
+      }
+      expect(request.url.queryParameters['offset'],'50');
+      return http.Response(jsonEncode({'activities':[
+        activity(1,'Rodillo noviembre','2026-11-01'),
+        activity(4,'Salida año anterior','2025-12-20'),
+      ],'next_offset':null}),200);
+    });
+    await tester.pumpWidget(MaterialApp(home:ClubHome(client:client)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Actividad'));
+    await tester.pumpAndSettle();
+    expect(pages,1);
+    expect(find.text('2026'),findsOneWidget);
+    expect(find.text('Diciembre'),findsOneWidget);
+    expect(find.text('Noviembre'),findsOneWidget);
+    expect(find.text('10/12/2026'),findsOneWidget);
+    expect(tester.getTopLeft(find.text('Salida diciembre')).dy,
+      lessThan(tester.getTopLeft(find.text('Salida noviembre')).dy));
+    expect(find.textContaining('Potencia media:'),findsNothing);
+    expect(find.textContaining('60 min'),findsNothing);
+    await tester.tap(find.text('Salida diciembre'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Potencia media: 180 W'),findsOneWidget);
+    expect(find.textContaining('FC: 145 ppm'),findsOneWidget);
+    expect(find.textContaining('TSS: 50'),findsOneWidget);
+    await tester.tap(find.text('Salida diciembre'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Potencia media:'),findsNothing);
+    await tester.tap(find.text('Ver más actividades'));
+    await tester.pumpAndSettle();
+    expect(pages,2);
+    expect(find.text('2026'),findsOneWidget);
+    expect(find.text('2025'),findsOneWidget);
+    expect(find.text('Noviembre'),findsOneWidget);
+    expect(find.text('Diciembre'),findsNWidgets(2));
+    expect(find.text('Rodillo noviembre'),findsOneWidget);
+    expect(find.text('Salida año anterior'),findsOneWidget);
+    expect(tester.getTopLeft(find.text('Rodillo noviembre')).dy,
+      lessThan(tester.getTopLeft(find.text('2025')).dy));
+    expect(find.text('Ver más actividades'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
 }
