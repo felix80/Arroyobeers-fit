@@ -101,3 +101,41 @@ class CoachTests(TestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.send([self.session()],True).status_code,401)
         self.assertEqual(self.client.post(self.context,{"question":"x"},format="json").status_code,401)
+
+class CoachNoteTests(TestCase):
+    def setUp(self):
+        from training.models import CoachNote
+        self.a=get_user_model().objects.create_user("note_a")
+        self.b=get_user_model().objects.create_user("note_b")
+        self.client=APIClient()
+        self.client.force_authenticate(self.a)
+        self.note=CoachNote.objects.create(user=self.a,task="review",summary="Selected summary",response="PRIVATE RESPONSE")
+        self.other=CoachNote.objects.create(user=self.b,task="week",summary="OTHER SUMMARY")
+        self.unselected=CoachNote.objects.create(user=self.a,task="week",summary="UNSELECTED SUMMARY")
+        self.url="/api/coach-notes/"
+    def context(self,**kwargs):
+        return self.client.post("/api/coach-context/",{"question":"Revisión",**kwargs},format="json")
+    def test_owner_crud(self):
+        self.assertEqual(len(self.client.get(self.url).json()),2)
+        r=self.client.post(self.url,{"user":self.b.pk,"task":"adapt","summary":"Nueva nota"},format="json")
+        self.assertEqual(r.status_code,201)
+        pk=r.json()["id"]
+        self.assertEqual(self.client.patch(f"{self.url}{pk}/",{"summary":"Editada"},format="json").status_code,200)
+        self.assertEqual(self.client.delete(f"{self.url}{pk}/").status_code,204)
+        for method in (self.client.get,self.client.patch,self.client.delete):
+            self.assertEqual(method(f"{self.url}{self.other.pk}/").status_code,404)
+    def test_selected_summary_only(self):
+        r=self.context()
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.json()["context"]["selected_coach_notes"],[])
+        r=self.context(history_ids=[self.note.pk])
+        self.assertEqual(r.status_code,200)
+        self.assertIn("Selected summary",r.json()["prompt"])
+        for secret in ("PRIVATE RESPONSE","OTHER SUMMARY","UNSELECTED SUMMARY"):
+            self.assertNotIn(secret,r.json()["prompt"])
+    def test_invalid_selection(self):
+        for ids in (None,"1",[True],[0],[-1],[2**80],[self.note.pk]*2,[1,2,3,4],[self.other.pk],[self.note.pk,self.other.pk]):
+            self.assertEqual(self.context(history_ids=ids).status_code,400,ids)
+    def test_validation(self):
+        for data in ({"task":"bad","summary":"x"},{"task":"review","summary":" "},{"task":"review","summary":"x"*2001},{"task":"review","summary":"x","response":"x"*16001}):
+            self.assertEqual(self.client.post(self.url,data,format="json").status_code,400)

@@ -82,4 +82,27 @@ void main(){
   await tester.pumpAndSettle();
   expect(find.text('Entrar'),findsOneWidget);
  });
+ testWidgets('Historial demo: selección explícita sin escritura', (tester) async {
+  await tester.pumpWidget(const CyclingApp());
+  await tester.ensureVisible(find.text('Probar demostración sin conexión'));
+  await tester.tap(find.text('Probar demostración sin conexión'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Entrenador'));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Historial y notas (0)'));
+  await tester.tap(find.text('Historial y notas (0)'));
+  await tester.pumpAndSettle();
+  expect(find.text('Historial privado'),findsOneWidget);
+  expect(find.text('Seleccionadas: 0/3'),findsOneWidget);
+  expect(tester.widget<FilledButton>(find.byKey(const ValueKey('new-coach-note'))).onPressed,isNull);
+  await tester.ensureVisible(find.byType(CheckboxListTile));
+  await tester.tap(find.byType(CheckboxListTile));
+  await tester.pumpAndSettle();
+  expect(find.text('Seleccionadas: 1/3'),findsOneWidget);
+  await tester.ensureVisible(find.text('Volver a Entrenador'));
+  await tester.tap(find.text('Volver a Entrenador'));
+  await tester.pumpAndSettle();
+  expect(find.text('Historial y notas (1)'),findsOneWidget);
+  expect(tester.takeException(),isNull);
+ });
 }

@@ -3,6 +3,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from training import views
 router=DefaultRouter()
+router.register("coach-notes",views.CoachNotes,basename="coach-note")
 router.register("activities",views.Activities,basename="activity")
 router.register("workouts",views.Workouts,basename="workout")
 router.register("season-blocks",views.SeasonBlocks,basename="season-block")

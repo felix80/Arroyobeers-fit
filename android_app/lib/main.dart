@@ -1,3 +1,5 @@
+import 'coach_history.dart';
+import 'coach_reply.dart';
 import 'dart:convert';
 import 'performance.dart';
 import 'demo_performance.dart';
@@ -72,6 +74,9 @@ class _ClubHomeState extends State<ClubHome> {
   Map<String,dynamic> dashboard={};
   List<dynamic> entries=[];
   String coach='';
+  bool showingCoachHistory=false;
+  List<dynamic> coachNotes=[];
+  final selectedNotes=<int>{};
   bool showingPerformance=false;
   bool showingCompetitions=false;
   bool showingCalendar=false,showingSeason=false;
@@ -118,7 +123,7 @@ class _ClubHomeState extends State<ClubHome> {
   }
   Future<void> logout()=>run(()async{
     if(!demo) await api.call('logout/',method:'POST');
-    demo=false;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
+    demo=false;showingCoachHistory=false;coachNotes=[];selectedNotes.clear();showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;competitions=[];performanceData={};
     api.token='';dashboard={};entries=[];coach='';question.clear();feedback.clear();planJson.clear();planPreview=null;pendingPlan=null;coachTask='review';tab=0;
   });
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
@@ -321,11 +326,48 @@ class _ClubHomeState extends State<ClubHome> {
     'event':'Ayúdame a preparar mis próximas competiciones.',
     'question':'',
   };
+  Future<void> refreshCoachNotes() async {
+    coachNotes=demo?[{'id':1,'created_at':'2026-01-01','task':'review','summary':'Nota ficticia: revisar sensaciones de la semana.','response':'Respuesta ficticia, no es una recomendación.'}]:List<dynamic>.from(await api.call('coach-notes/'));
+    selectedNotes.retainAll(coachNotes.map((n)=>n['id'] as int).toSet());
+  }
+  Future<void> openCoachHistory()=>run(()async{
+    await refreshCoachNotes();coach='';showingCoachHistory=true;
+  });
+  Future<void> saveCoachNote([Map<String,dynamic>? note]) async {
+    if(demo)return;
+    final data=await editCoachNote(context,coachTask,note:note);
+    if(data==null||!mounted)return;
+    await run(()async{
+      await api.call(note==null?'coach-notes/':'coach-notes/${note["id"]}/',method:note==null?'POST':'PATCH',body:data);
+      coach='';await refreshCoachNotes();
+    });
+  }
+  Future<void> deleteCoachNote(Map<String,dynamic> note) async {
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Eliminar nota privada'),content:const Text('Se eliminará el resumen y la respuesta guardada.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
+    if(ok!=true||!mounted||demo)return;
+    await run(()async{
+      await api.call('coach-notes/${note["id"]}/',method:'DELETE');coach='';await refreshCoachNotes();
+    });
+  }
+  Widget coachHistoryPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    TextButton.icon(onPressed:busy?null:()=>setState(()=>showingCoachHistory=false),icon:const Icon(Icons.arrow_back),label:const Text('Volver a Entrenador')),
+    Text('Historial privado',style:Theme.of(context).textTheme.headlineSmall),
+    const Text('Selecciona hasta 3 resúmenes para incluir en los informes mientras estén marcados. Las respuestas completas nunca se incluyen.'),
+    Text('Seleccionadas: ${selectedNotes.length}/3'),
+    FilledButton.icon(key:const ValueKey('new-coach-note'),onPressed:busy||demo?null:()=>saveCoachNote(),icon:const Icon(Icons.add),label:const Text('Nueva nota')),
+    if(demo)const Text('Demostración: notas ficticias, sin guardar cambios.'),
+    if(coachNotes.isEmpty)const Text('Todavía no tienes notas.'),
+    for(final n in coachNotes) Card(child:Column(children:[
+      CheckboxListTile(value:selectedNotes.contains(n['id']),onChanged:busy||(!selectedNotes.contains(n['id'])&&selectedNotes.length>=3)?null:(v)=>setState((){if(v==true){selectedNotes.add(n['id'] as int);}else{selectedNotes.remove(n['id']);}coach='';}),title:Text(n['summary']),subtitle:Text('${n['created_at'].toString().split('T').first} · Incluir resumen')),
+      if((n['response']??'').toString().isNotEmpty)ExpansionTile(title:const Text('Respuesta guardada'),children:[Padding(padding:const EdgeInsets.all(12),child:SelectableText(n['response']))]),
+      if(!demo)ButtonBar(children:[TextButton(onPressed:busy?null:()=>saveCoachNote(Map<String,dynamic>.from(n)),child:const Text('Editar')),TextButton(onPressed:busy?null:()=>deleteCoachNote(Map<String,dynamic>.from(n)),child:const Text('Eliminar'))]),
+    ])),
+  ]);
   Future<void> prepareCoach()=>run(()async{
     final q=question.text.trim().isEmpty?coachQuestions[coachTask]!:question.text.trim();
     if(q.isEmpty)throw Exception('Escribe una consulta para el entrenador.');
-    final r=demo?null:await api.call('coach-context/',method:'POST',body:{'task':coachTask,'question':q,'feedback':feedback.text.trim()});
-    coach=demo?'Contexto de ejemplo sin datos reales.\nConsulta: $q\nNo se han consultado Garmin ni ChatGPT.':r['prompt'] as String;
+    final r=demo?null:await api.call('coach-context/',method:'POST',body:{'task':coachTask,'question':q,'feedback':feedback.text.trim(),'history_ids':selectedNotes.toList()});
+    coach=demo?'Contexto de ejemplo sin datos reales.\nConsulta: $q\nNo se han consultado Garmin ni ChatGPT.\n${coachNotes.where((n)=>selectedNotes.contains(n['id'])).map((n)=>n['summary']).join('\n')}':r['prompt'] as String;
   });
   Future<void> copyCoach()async{
     await Clipboard.setData(ClipboardData(text:coach));
@@ -336,11 +378,7 @@ class _ClubHomeState extends State<ClubHome> {
   });
   Future<void> previewCoachPlan()=>run(()async{
     planPreview=null;pendingPlan=null;
-    var text=planJson.text.trim();
-    if(text.startsWith('```json')&&text.endsWith('```'))text=text.substring(7,text.length-3).trim();
-    if(text.length>35000)throw Exception('El texto JSON es demasiado largo.');
-    final decoded=jsonDecode(text);
-    if(decoded is! Map<String,dynamic>)throw Exception('Pega solo el objeto JSON de sesiones.');
+    final decoded=extractCoachPlan(planJson.text);
     final result=await api.call('coach-plan/',method:'POST',body:{'plan':decoded,'confirm':false});
     pendingPlan=decoded;
     planPreview=Map<String,dynamic>.from(result);
@@ -364,6 +402,8 @@ class _ClubHomeState extends State<ClubHome> {
     const SizedBox(height:8),
     const Text('Usa tu propia cuenta de ChatGPT. Prepara un informe con tus datos, revísalo y pégalo en tu conversación. No se envía nada automáticamente.'),
     const SizedBox(height:16),
+    OutlinedButton.icon(onPressed:busy?null:openCoachHistory,icon:const Icon(Icons.history),label:Text('Historial y notas (${selectedNotes.length})')),
+    const SizedBox(height:12),
     DropdownButtonFormField<String>(initialValue:coachTask,isExpanded:true,decoration:const InputDecoration(labelText:'Objetivo de la consulta',border:OutlineInputBorder()),
       items:const [DropdownMenuItem(value:'review',child:Text('Analizar mi rendimiento',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'week',child:Text('Planificar la semana',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'season',child:Text('Planificar temporada',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'adapt',child:Text('Adaptar próxima semana',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'event',child:Text('Preparar competiciones',maxLines:1,overflow:TextOverflow.ellipsis)),DropdownMenuItem(value:'question',child:Text('Consulta libre',maxLines:1,overflow:TextOverflow.ellipsis))],
       onChanged:busy?null:(v)=>setState((){coachTask=v!;question.clear();coach='';})),
@@ -382,6 +422,7 @@ class _ClubHomeState extends State<ClubHome> {
         ExpansionTile(title:const Text('Revisar informe completo'),children:[SelectableText(coach)]),
         Wrap(spacing:8,runSpacing:8,children:[
           FilledButton.icon(onPressed:busy?null:copyCoach,icon:const Icon(Icons.copy),label:const Text('Copiar informe')),
+          FilledButton.tonalIcon(onPressed:busy?null:()=>run(()async{await copyCoach();await const MethodChannel('arroyobeers/external').invokeMethod('openChatGPT');}),icon:const Icon(Icons.launch),label:const Text('Copiar y abrir ChatGPT')),
           OutlinedButton.icon(onPressed:busy?null:openChatGPT,icon:const Icon(Icons.open_in_new),label:const Text('Abrir ChatGPT')),
         ]),
         const SizedBox(height:8),
@@ -390,12 +431,13 @@ class _ClubHomeState extends State<ClubHome> {
     ],
     const SizedBox(height:16),
     Text('Importar una semana propuesta',style:Theme.of(context).textTheme.titleLarge),
-    const Text('Si ChatGPT genera un bloque JSON de sesiones, pégalo aquí. Revisa las sesiones antes de añadirlas a Plan.'),
+    const Text('Pega el JSON o la respuesta completa de ChatGPT con un único bloque JSON. Revisa las sesiones antes de añadirlas a Plan.'),
     if(demo)const Text('En modo demostración no se modifica el calendario.'),
     if(!demo)...[
       const SizedBox(height:12),
-      TextField(controller:planJson,minLines:3,maxLines:8,maxLength:35000,onChanged:(_)=>setState((){pendingPlan=null;planPreview=null;}),
-        decoration:const InputDecoration(labelText:'JSON de sesiones',border:OutlineInputBorder())),
+      TextField(controller:planJson,minLines:3,maxLines:8,maxLength:50000,onChanged:(_)=>setState((){pendingPlan=null;planPreview=null;}),
+        decoration:const InputDecoration(labelText:'Respuesta o JSON de sesiones',border:OutlineInputBorder())),
+      OutlinedButton.icon(onPressed:busy?null:()=>run(()async{final data=await Clipboard.getData(Clipboard.kTextPlain);final text=data?.text??'';if(text.length>50000)throw const FormatException('Respuesta demasiado larga.');planJson.text=text;pendingPlan=null;planPreview=null;}),icon:const Icon(Icons.paste),label:const Text('Pegar respuesta')),
       OutlinedButton.icon(onPressed:busy?null:previewCoachPlan,icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisar sesiones')),
       if(planPreview!=null)...[
         Text('Duración total: ${planPreview!['minutes']} min'),
@@ -414,7 +456,7 @@ class _ClubHomeState extends State<ClubHome> {
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
         if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),const SizedBox(height:12),FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))]
-        else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2&&showingCompetitions)competitionPage() else if(tab==2&&showingCalendar)TrainingCalendar(fetch:fetchCalendar,link:linkCalendar,demo:demo,onBack:()=>run(()async{showingCalendar=false;await load();})) else if(tab==2&&showingSeason)SeasonPage(call:api.call,demo:demo,onBack:()=>setState((){showingSeason=false;coach='';})) else feed()
+        else if(tab==0)home() else if(tab==3)(showingCoachHistory?coachHistoryPage():coachPage()) else if(tab==2&&showingCompetitions)competitionPage() else if(tab==2&&showingCalendar)TrainingCalendar(fetch:fetchCalendar,link:linkCalendar,demo:demo,onBack:()=>run(()async{showingCalendar=false;await load();})) else if(tab==2&&showingSeason)SeasonPage(call:api.call,demo:demo,onBack:()=>setState((){showingSeason=false;coach='';})) else feed()
       ])),
       bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{tab=i;showingPerformance=false;showingCompetitions=false;showingCalendar=false;showingSeason=false;entries=[];await load();}),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.chat_bubble_outline),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);

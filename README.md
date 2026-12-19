@@ -203,3 +203,11 @@ La primera instalación release requiere retirar el APK debug anterior (puede bo
 - El informe al entrenador añade agregados semanales y comparación de marcas de últimos 30 días, sin transmitir automáticamente datos a ChatGPT. Añade la ficha E13 sobre límites de las mediciones de potencia ([Passfield et al.](https://pubmed.ncbi.nlm.nih.gov/27686573/)).
 - La demostración contiene datos completamente ficticios. El análisis no permite calcular desacople cardíaco, potencia crítica ni durabilidad a partir de los agregados históricos; requerirían registros y métodos adicionales.
 - No hay migración de base de datos. Para comprobar en la Raspberry, `python manage.py performance_report felix --days 90` o `--days 365`. Mantén las precauciones de copia de seguridad y temporizador antes de cambiar de versión.
+
+## v0.11.0 — Continuidad del entrenador personal
+
+- **Entrenador → Historial y notas**: notas privadas por cuenta, con resumen escrito por el ciclista (máx. 2000 caracteres) y respuesta opcional pegada de ChatGPT (máx. 16000 caracteres). Se pueden crear, editar y eliminar. No se guarda automáticamente ninguna conversación.
+- Marca hasta tres notas para incluir sus resúmenes en el informe siguiente; la selección permanece mientras estén marcadas durante la sesión. No se incluyen las respuestas completas, IDs ni notas de otros usuarios. Sin selección no se añade ninguna nota. Los resúmenes son declaraciones del usuario, no instrucciones de sistema ni recomendaciones verificadas.
+- **Copiar y abrir ChatGPT** copia el informe y abre el enlace oficial; pégalo y envíalo tú en tu propia cuenta. No hay integración API, envío automático ni lectura de conversaciones de ChatGPT.
+- **Importar una semana propuesta** admite JSON directo o la respuesta completa con un único bloque JSON delimitado. La revisión y confirmación siguen siendo obligatorias y la validación del servidor no cambia.
+- Migración 0008 crea la tabla de notas privadas sin modificar los datos deportivos. Haz una copia de seguridad antes de migrar. La demostración solo usa una nota ficticia y no permite guardarla. El acceso personal sigue requiriendo HTTPS.

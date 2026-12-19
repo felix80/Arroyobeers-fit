@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord, Competition, SeasonBlock
+from .models import Profile, Activity, Workout, Event, Reference, FTPRecord, HRThresholdRecord, Competition, SeasonBlock, CoachNote
 from .metrics import activity_metrics, effective_ftp
 from .workout_fit import validate_steps
 
@@ -120,3 +120,9 @@ class SeasonBlockSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise serializers.ValidationError("El bloque se solapa con otro existente.")
         return attrs
+
+class CoachNoteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=CoachNote
+        fields=["id","created_at","task","summary","response"]
+        read_only_fields=["id","created_at"]

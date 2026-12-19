@@ -126,3 +126,14 @@ class SeasonBlock(models.Model):
     class Meta:
         ordering = ["start","id"]
         constraints = [models.CheckConstraint(condition=models.Q(end__gte=models.F("start")),name="season_block_ordered_dates")]
+
+class CoachNote(models.Model):
+    """Private, explicitly saved follow-up; never shared automatically."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    task = models.CharField(max_length=16, choices=[(x,x) for x in ("review","week","season","adapt","event","question")])
+    summary = models.TextField(max_length=2000)
+    response = models.TextField(max_length=16000, blank=True)
+
+    class Meta:
+        ordering = ["-created_at","-pk"]

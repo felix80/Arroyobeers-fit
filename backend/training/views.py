@@ -10,8 +10,8 @@ from .fit_import import decode_activity, FitImportError, MAX_FIT_BYTES
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.throttling import ScopedRateThrottle
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock
-from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote
+from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
 from .metrics import summarize, performance
 from .analytics import advanced_analytics
 from .workout_fit import encode_workout
@@ -45,6 +45,9 @@ def dashboard(request):
 class OwnedViewSet(viewsets.ModelViewSet):
     def get_queryset(self): return self.serializer_class.Meta.model.objects.filter(user=self.request.user)
     def perform_create(self,serializer): serializer.save(user=self.request.user)
+
+class CoachNotes(OwnedViewSet):
+    serializer_class=CoachNoteSerializer
 
 class SeasonBlocks(OwnedViewSet):
     serializer_class=SeasonBlockSerializer
@@ -146,7 +149,14 @@ def coach_context(request):
     feedback=request.data.get("feedback","")
     if not isinstance(task,str) or task not in TASKS or not isinstance(feedback,str) or len(feedback)>1000:
         return Response({"detail":"Tipo de consulta o anotaciones inválidos."},status=400)
+    ids=request.data.get("history_ids",[])
+    if not isinstance(ids,list) or len(ids)>3 or any(type(i) is not int or not 1<=i<=9223372036854775807 for i in ids) or len(set(ids))!=len(ids):
+        return Response({"detail":"Selecciona hasta tres notas distintas."},status=400)
+    notes=list(CoachNote.objects.filter(user=request.user,pk__in=ids).defer("response"))
+    if len(notes)!=len(ids):
+        return Response({"detail":"No se encuentran todas las notas seleccionadas."},status=400)
     context=build_context(request.user,question.strip(),task,feedback.strip())
+    context["selected_coach_notes"]=[{"date":timezone.localtime(n.created_at).date().isoformat(),"task":n.task,"summary":n.summary} for n in notes]
     # Reviewed club entries are optional additional references. Limit size and avoid exposing unpublished drafts.
     words=set(re.findall(r"\w{4,}",question.lower()))
     refs=sorted(Reference.objects.filter(reviewed=True),key=lambda r: len(words & set(re.findall(r"\w{4,}",(r.title+" "+r.tags+" "+r.summary).lower()))),reverse=True)[:3]
