@@ -1,7 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:ciclismo_ia/main.dart';
+import 'package:ciclismo_ia/session.dart';
 void main(){
+ TestWidgetsFlutterBinding.ensureInitialized();
+ // These UI tests represent a fresh installation; Android's native Keystore
+ // channel is unavailable in the Flutter widget-test process.
+ setUp(() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+    .setMockMethodCallHandler(SessionStore.channel, (call) async {
+      if(call.method=='read'||call.method=='clear')return null;
+      throw StateError('Unexpected session storage call: ${call.method}');
+    });
+ });
+ tearDown(() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+    .setMockMethodCallHandler(SessionStore.channel,null);
+ });
  testWidgets('Pantalla de acceso', (tester) async {
   await tester.pumpWidget(const CyclingApp());
   await tester.pumpAndSettle();

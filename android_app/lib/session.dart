@@ -34,7 +34,7 @@ class SavedSession {
 class SessionStore {
   static const channel = MethodChannel('arroyobeers/session');
   Future<SavedSession?> read() async {
-    final raw = await channel.invokeMethod<String>('read');
+    final raw = await channel.invokeMethod<String>('read').timeout(const Duration(seconds: 5));
     return raw == null ? null : SavedSession.decode(raw);
   }
   Future<void> write(SavedSession value) => channel.invokeMethod<void>('write', value.encode());
