@@ -360,6 +360,18 @@ def local_coach(request):
             return Response({"detail":"La oferta ha cambiado, caducado o tiene conflictos. Vuelve a revisar el calendario."},status=409)
         except InputError:
             return Response({"detail":"Oferta o confirmación no válida."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("prepare_daily","preview_daily"):
+        from .daily_adaptation import prepare_daily,preview_daily
+        try:
+            if body["action"]=="prepare_daily":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=prepare_daily(request.user,timezone.localdate())
+            else:result=preview_daily(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Revisión diaria caducada o datos modificados."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones de revisión diaria no válidos."},status=400)
     if isinstance(body,dict) and body.get("action")=="daily_joint_review":
         from .daily_review import daily_review
         if set(body)!={"action"}:

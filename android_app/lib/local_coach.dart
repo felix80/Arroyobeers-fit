@@ -34,6 +34,12 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     'other_load_reviewed':false,
     'calendar_changes_reviewed':false,
   };
+  final dailyChecks=<String,bool>{
+    'calendar_reviewed':false,'other_load_reviewed':false,'subjective_reviewed':false,
+    'performance_reviewed':false,'event_reviewed':false,'missed_reviewed':false,
+    'unlinked_reviewed':false,'equipment_reviewed':false,'symptoms_none':false,
+  };
+  String todayState='unknown',loadState='unknown',recoveryMode='garmin',dailyCap='';
   String decision='unknown';
   int? reducedCap;
   Future<void> chooseLinks(String session,List<dynamic> activities) async {
@@ -72,6 +78,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
       for(final key in adaptiveChecks.keys){adaptiveChecks[key]=false;}
       for(final key in checks.keys){checks[key]=false;}
+      for(final key in dailyChecks.keys){dailyChecks[key]=false;}
+      todayState='unknown';loadState='unknown';recoveryMode='garmin';dailyCap='';
     });
     try {
       final result=await widget.request(body);
@@ -91,6 +99,50 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final isReview=r?['mode']=='read_only_native_planning';
     final isRecovery=r?['mode']=='garmin_recovery';
     final isDaily=r?['mode']=='daily_joint_review';
+    final isDailyAdapt=r?['mode']=='daily_adaptation';
+    final isDailyPreview=r?['mode']=='daily_adaptation_preview';
+    final dailyPast=isDailyAdapt?(r?['past_sessions'] as List? ?? []):[];
+    final dailyObserved=isDailyAdapt?(r?['observed_activities'] as List? ?? []):[];
+    const dailyCheckLabels={
+      'calendar_reviewed':'He revisado mi calendario y disponibilidad.',
+      'other_load_reviewed':'He revisado otras cargas y esfuerzos no registrados.',
+      'subjective_reviewed':'He revisado mis sensaciones actuales.',
+      'performance_reviewed':'He revisado mis sensaciones de rendimiento; no se valida la fisiología.',
+      'event_reviewed':'He revisado competiciones recientes y próximas.',
+      'missed_reviewed':'He revisado las sesiones parciales u omitidas.',
+      'unlinked_reviewed':'He revisado actividades no vinculadas.',
+      'equipment_reviewed':'He revisado el material y las condiciones de entrenamiento.',
+      'symptoms_none':'No tengo síntomas actuales que requieran detener la revisión.',
+    };
+    const dailyActionLabels={
+      'hold_for_review':'Faltan comprobaciones: no se propone ningún cambio.',
+      'hold_for_safety_review':'Detener la revisión por falta de contexto de síntomas.',
+      'already_trained_no_extra':'Ya hay entrenamiento hoy: no añadir otra sesión.',
+      'competition_review_no_additional_training':'Revisar competición: no añadir entrenamiento.',
+      'preserve_rest_or_unavailable':'Respetar el descanso o la falta de disponibilidad.',
+      'review_recovery_or_rest':'Revisar recuperación o descanso; sin sesión propuesta.',
+      'review_cancel_session':'Revisar cancelación de la sesión.',
+      'maintain_existing_for_review':'Mantener la sesión prevista para revisión.',
+      'shorten_easy_for_review':'Acortar la sesión suave para revisión.',
+    };
+    const dailyBlockLabels={
+      'recent_calendar_incomplete':'Historial reciente no confirmado.',
+      'past_session_outcomes_unresolved':'Resultados de sesiones anteriores sin resolver.',
+      'missed_sessions_require_review':'Faltan revisar sesiones omitidas o parciales.',
+      'unplanned_activity_requires_review':'Faltan revisar actividades sin vínculo.',
+      'competition_commitment_requires_review':'Falta revisión del compromiso de competición.',
+      'event_phase_review_required':'Falta revisión de la fase de competición.',
+      'symptoms_or_current_context_unresolved':'Falta confirmar el contexto y los síntomas de hoy.',
+      'wellbeing_incomplete':'Faltan sensaciones de hoy.',
+      'load_review_missing':'Falta revisar la carga reciente.',
+      'availability_or_weekly_budget_unknown':'Falta disponibilidad o presupuesto semanal.',
+      'today_activity_state_unknown':'Falta confirmar si ya entrenaste hoy.',
+      'current_wearable_review_missing':'Datos Garmin sin revisión actual validada.',
+      'wearable_unavailable_or_not_consented':'Sin datos de recuperación Garmin autorizados y actuales.',
+      'low_subjective_wellbeing':'Sensaciones bajas que requieren revisión.',
+      'load_fatigue_requires_review':'Fatiga declarada que requiere revisión.',
+      'wearable_recovery_not_used':'Revisión manual: no se han usado datos de recuperación Garmin.',
+    };
     final recoveryStatus=r?['status'];
     const recoveryLabels={
       'unavailable':'Recuperación Garmin no disponible para esta cuenta o servidor.',
@@ -175,12 +227,73 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
         OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
         OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
+        OutlinedButton.icon(key:const ValueKey('local-daily-adapt'),onPressed:busy?null:()=>requestReport({'action':'prepare_daily'}),icon:const Icon(Icons.event_available),label:const Text('Adaptar entrenamiento de hoy')),
       ],
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isDailyAdapt&&r['status']=='review_required')...[
+          Text("Fecha: ${r['as_of']} · disponibilidad: ${r['available_minutes']??'Sin indicar'} min"),
+          for(final row in r['today_sessions']??[])Text("${row['title']} · ${row['minutes']} min"),
+          const Text('Confirma cada fecha cerrada solo si el historial de ese día está completo o no entrenaste.'),
+          for(final day in r['days']??[])
+            CheckboxListTile(key:ValueKey("daily-date-${day['date']}"),title:Text(day['date'].toString()),
+              subtitle:Text(day['sessions']==0?'Sin registros: confirmo descanso':"${day['sessions']} actividades · ${day['minutes']} min"),
+              value:confirmedDates.contains(day['date']),onChanged:(v)=>setState((){if(v==true){confirmedDates.add(day['date'].toString());}else{confirmedDates.remove(day['date']);}})),
+          for(final row in dailyPast)...[
+            Text("${row['date']} · ${row['title']} · ${row['minutes']} min"),
+            DropdownButton<String>(value:outcomes[row['id'].toString()]??'unknown',isExpanded:true,
+              items:[for(final e in outcomeLabels.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],
+              onChanged:(v)=>setState((){final id=row['id'].toString();outcomes[id]=v??'unknown';if(v!='completed'&&v!='partial'){links.remove(id);}})),
+            if(['completed','partial'].contains(outcomes[row['id'].toString()]))
+              OutlinedButton(onPressed:()=>chooseLinks(row['id'].toString(),dailyObserved.where((a)=>a['date']==row['date']).toList()),
+                child:Text("Vincular actividades (${links[row['id'].toString()]?.length??0})")),
+          ],
+          const Text('Competiciones:'),
+          for(final event in r['events']??[])Text("${event['date']} · ${event['discipline']} · ${event['priority']}"),
+          const Text('Sensaciones de hoy:'),
+          for(final item in wellbeingLabels.entries)Text("${item.value}: ${wellbeing?[item.key]??'Sin registrar'}"),
+          if(r['started']==true)const Text('El servidor ya tiene indicios de entrenamiento hoy.')
+          else DropdownButton<String>(key:const ValueKey('daily-today-state'),value:todayState,isExpanded:true,items:const [
+            DropdownMenuItem(value:'unknown',child:Text('¿Has entrenado hoy?')),
+            DropdownMenuItem(value:'not_started_confirmed',child:Text('Confirmo que todavía no he entrenado')),
+            DropdownMenuItem(value:'already_trained',child:Text('Ya he entrenado hoy')),
+          ],onChanged:(v)=>setState(()=>todayState=v??'unknown')),
+          DropdownButton<String>(key:const ValueKey('daily-load-state'),value:loadState,isExpanded:true,items:const [
+            DropdownMenuItem(value:'unknown',child:Text('Estado de carga sin revisar')),
+            DropdownMenuItem(value:'stable_for_draft',child:Text('Carga revisada para sesión suave')),
+            DropdownMenuItem(value:'fatigue_review',child:Text('Fatiga: requiere revisión')),
+          ],onChanged:(v)=>setState(()=>loadState=v??'unknown')),
+          DropdownButton<String>(key:const ValueKey('daily-recovery-mode'),value:recoveryMode,isExpanded:true,items:const [
+            DropdownMenuItem(value:'garmin',child:Text('Garmin: pendiente de validación')),
+            DropdownMenuItem(value:'manual',child:Text('Revisión manual sin usar recuperación Garmin')),
+          ],onChanged:(v)=>setState(()=>recoveryMode=v??'garmin')),
+          const Text('Solo la revisión manual de sesiones suaves puede ofrecer mantener o acortar. No se asignan vatios, zonas o intensidad.'),
+          for(final entry in dailyCheckLabels.entries)
+            CheckboxListTile(key:ValueKey("daily-${entry.key}"),title:Text(entry.value),value:dailyChecks[entry.key],
+              onChanged:(v)=>setState(()=>dailyChecks[entry.key]=v==true)),
+          TextField(key:const ValueKey('daily-cap'),keyboardType:TextInputType.number,
+            decoration:const InputDecoration(labelText:'Tope opcional de hoy (min; 0 para revisar cancelación)'),
+            onChanged:(v)=>setState(()=>dailyCap=v)),
+          FilledButton(key:const ValueKey('daily-submit'),onPressed:busy||
+            (dailyCap.isNotEmpty&&(int.tryParse(dailyCap)==null||int.parse(dailyCap)<0||int.parse(dailyCap)>1440))||
+            usedLinks.toSet().length!=usedLinks.length||
+            dailyPast.any((row)=>['completed','partial'].contains(outcomes[row['id'].toString()])&&(links[row['id'].toString()]?.isEmpty??true))
+            ?null:()=>requestReport({'action':'preview_daily','ticket':r['ticket'],'confirmed_dates':confirmedDates.toList(),
+              'today_state':r['started']==true?'already_trained':todayState,'load_status':loadState,'recovery_mode':recoveryMode,
+              'reduction_cap_minutes':dailyCap.isEmpty?null:int.parse(dailyCap),...dailyChecks,
+              'session_outcomes':[for(final row in dailyPast){'session_id':row['id'].toString(),'status':outcomes[row['id'].toString()]??'unknown',
+                'activity_ids':links[row['id'].toString()]?.toList()??<String>[] }]}),child:const Text('Consultar adaptación sin guardar')),
+        ],
+        if(isDailyPreview)...[
+          Text(dailyActionLabels[r['action']]??'Revisión adicional requerida.'),
+          if(r['proposal'] is Map)Text("Duración máxima propuesta: ${r['proposal']['minutes_cap']} min"),
+          for(final code in [...(r['blockers']??[]),...(r['review_flags']??[]),...(r['recovery_unknown']??[])])
+            Text(dailyBlockLabels[code]??'Comprobación pendiente: $code'),
+          const Text('No se modifican sesiones ni se recolocan entrenamientos omitidos.'),
+        ],
         if(isDaily)...[
           Text("Fecha: ${r['as_of']}"),
           const Text('Revisión necesaria. Esta consulta no cambia tu entrenamiento.'),

@@ -222,4 +222,31 @@ void main(){
     expect(find.byKey(const ValueKey('local-save')),findsNothing);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('Adaptación diaria consulta el motor sin guardar la sesión',(tester)async{
+    tester.view.physicalSize=const Size(1000,2200);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      if(body['action']=='prepare_daily')return {'mode':'daily_adaptation','status':'review_required',
+        'as_of':'2026-12-21','ticket':'daily-ticket','available_minutes':60,'started':false,
+        'days':[{'date':'2026-12-20','sessions':0,'minutes':0}],
+        'today_sessions':[{'id':'1','title':'Resistencia aeróbica suave','minutes':60}],
+        'past_sessions':[],'observed_activities':[],'events':[],'wellbeing':{'sleep':4}};
+      return {'mode':'daily_adaptation_preview','status':'review_only','action':'hold_for_review',
+        'proposal':null,'blockers':['recent_calendar_incomplete'],'review_flags':[],'recovery_unknown':[]};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-daily-adapt')));await tester.pumpAndSettle();
+    final submit=find.byKey(const ValueKey('daily-submit'));
+    await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
+    expect(calls.last['action'],'preview_daily');
+    expect(calls.last['ticket'],'daily-ticket');
+    expect(calls.last['recovery_mode'],'garmin');
+    expect(calls.last['confirmed_dates'],isEmpty);
+    expect(find.text('Historial reciente no confirmado.'),findsOneWidget);
+    expect(find.byKey(const ValueKey('accept-submit')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 }

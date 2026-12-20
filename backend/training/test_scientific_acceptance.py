@@ -127,3 +127,64 @@ class ScientificAcceptanceTests(TestCase):
         self.assertFalse(Workout.objects.exists())
         self.assertFalse(ScientificPlanBaseline.objects.exists())
         self.profile.refresh_from_db();self.assertEqual(float(self.profile.weekly_hours),4)
+
+    def daily_setup(self):
+        _,body=self.offer()
+        self.assertEqual(self.post(body).status_code,200)
+        baseline=ScientificPlanBaseline.objects.get(user=self.user)
+        self.assertIn("daily_plan",baseline.content)
+        first=Workout.objects.filter(user=self.user).order_by("date").first()
+        self.mockclock.return_value=first.date
+        Wellbeing.objects.create(user=self.user,date=first.date,sleep=4,legs=4,stress=4,motivation=4)
+        p=self.post({"action":"prepare_daily"}).json()
+        self.assertEqual(p["status"],"review_required",p)
+        review={"action":"preview_daily","ticket":p["ticket"],"confirmed_dates":[d["date"] for d in p["days"]],
+                "session_outcomes":[],"today_state":"not_started_confirmed","load_status":"stable_for_draft",
+                "recovery_mode":"manual","reduction_cap_minutes":None}
+        from .daily_adaptation import FLAGS
+        review.update({k:True for k in FLAGS})
+        return first,review
+
+    def test_daily_preview_preserves_or_shortens_only(self):
+        first,review=self.daily_setup()
+        n=Workout.objects.count()
+        r=self.post(review)
+        self.assertEqual(r.status_code,200,r.json())
+        self.assertEqual(r.json()["action"],"maintain_existing_for_review",r.json())
+        self.assertEqual(r.json()["proposal"]["minutes_cap"],first.minutes)
+        if first.minutes>=25:
+            r=self.post({**review,"reduction_cap_minutes":first.minutes-5}).json()
+            self.assertEqual(r["action"],"shorten_easy_for_review",r)
+            self.assertEqual(r["proposal"]["minutes_cap"],first.minutes-5)
+        r=self.post({**review,"reduction_cap_minutes":0}).json()
+        self.assertEqual(r["action"],"review_cancel_session",r)
+        self.assertEqual(Workout.objects.count(),n)
+        first.refresh_from_db();self.assertEqual(first.minutes,self.post(review).json()["proposal"]["minutes_cap"])
+
+    def test_daily_garmin_not_validated_and_symptoms_block(self):
+        _,review=self.daily_setup()
+        r=self.post({**review,"recovery_mode":"garmin"}).json()
+        self.assertIsNone(r["proposal"]);self.assertIn("current_wearable_review_missing",r["blockers"])
+        r=self.post({**review,"symptoms_none":False}).json()
+        self.assertEqual(r["action"],"hold_for_safety_review");self.assertIsNone(r["proposal"])
+        r=self.post({**review,"confirmed_dates":[]}).json()
+        self.assertIn("recent_calendar_incomplete",r["blockers"]);self.assertIsNone(r["proposal"])
+        r=self.post({**review,"load_status":"fatigue_review"}).json()
+        self.assertEqual(r["action"],"review_recovery_or_rest");self.assertIsNone(r["proposal"])
+
+    def test_daily_activity_and_calendar_changes_invalidate_ticket(self):
+        first,review=self.daily_setup()
+        Activity.objects.create(user=self.user,date=first.date,title="Today",minutes=10)
+        self.assertEqual(self.post(review).status_code,409)
+        p=self.post({"action":"prepare_daily"}).json()
+        self.assertTrue(p["started"])
+        r=self.post({**review,"ticket":p["ticket"]}).json()
+        self.assertEqual(r["action"],"already_trained_no_extra");self.assertIsNone(r["proposal"])
+        first.minutes+=1;first.save()
+        self.assertEqual(self.post({"action":"prepare_daily"}).json()["status"],"blocked")
+
+    def test_daily_foreign_ticket_and_no_retroactive_reference(self):
+        _,review=self.daily_setup()
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.post({"action":"prepare_daily"}).json()["status"],"blocked")
+        self.assertEqual(self.post(review).status_code,409)

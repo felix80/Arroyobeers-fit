@@ -132,6 +132,9 @@ def accept_scientific_draft(user,today,body):
                 raise StaleDraftReview("Datos modificados durante el guardado")
             content=_baseline_contents(planning,existing)
             content.update(accepted_offer_digest=acceptance_digest,accepted_workout_ids=created,source="scientific_draft")
+            from .daily_adaptation import archive_daily_plan
+            daily_plan=archive_daily_plan(user,week,existing,created,acceptance_digest)
+            if daily_plan is not None:content["daily_plan"]=daily_plan
             baseline=ScientificPlanBaseline.objects.create(user=user,week_start=week,captured_on=today,content=content,
                        content_digest=_archive_digest(user.pk,week,today,content))
             return _receipt(baseline)
