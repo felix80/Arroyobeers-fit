@@ -3,6 +3,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
+GARMIN_RECOVERY_ENABLED = os.getenv("DJANGO_GARMIN_RECOVERY_ENABLED", "0") == "1"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if DEBUG: SECRET_KEY = "local-development-only-do-not-deploy"

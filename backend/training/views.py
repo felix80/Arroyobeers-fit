@@ -360,6 +360,19 @@ def local_coach(request):
             return Response({"detail":"La oferta ha cambiado, caducado o tiene conflictos. Vuelve a revisar el calendario."},status=409)
         except InputError:
             return Response({"detail":"Oferta o confirmación no válida."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("recovery_status","grant_recovery","revoke_recovery"):
+        from .garmin_wellness import recovery_status,grant_recovery,revoke_recovery
+        try:
+            if body["action"]=="recovery_status":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=recovery_status(request.user,timezone.localdate())
+            elif body["action"]=="grant_recovery":
+                result=grant_recovery(request.user,timezone.localdate(),body)
+            else:
+                result=revoke_recovery(request.user,body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión o consentimiento de recuperación no válido."},status=400)
     keys={"history_confirmed","ready","confirm"}
     if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
         return Response({"detail":"Solicitud de análisis no válida."},status=400)

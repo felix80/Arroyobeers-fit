@@ -45,7 +45,8 @@ class Command(BaseCommand):
             if user.username=="demo":
                 raise GarminError("No se guardan datos Garmin personales en la cuenta demo.")
             full=queue.claim(user.pk)
-            result=sync(PersonalAPI(cfg["api_key"]),user,None if full else options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"], on_progress=progress if full else None)
+            client=PersonalAPI(cfg["api_key"])
+            result=sync(client,user,None if full else options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"], on_progress=progress if full else None)
             if full:
                 queue.update(user.pk,"partial" if result["skipped"] else "completed",result,
                              "Algunas actividades no se pudieron importar. Pulsa Actualizar para reintentar." if result["skipped"] else None)
@@ -70,5 +71,12 @@ class Command(BaseCommand):
             if full: queue.update(user.pk,"partial",counts,"Error de sincronización. Reintenta.")
             self.record("unexpected")
             raise CommandError("Error inesperado en la sincronización. No se han registrado datos privados.") from None
+        # Optional wellness channel uses the same serialized worker and
+        # credential. A wellness failure never marks activity import as failed.
+        try:
+            from training.garmin_wellness import sync_recovery
+            sync_recovery(client,user,cfg)
+        except Exception:
+            self.stderr.write("Garmin recuperación: no se pudo completar la comprobación; sin detalles privados.")
         self.record("ok",result)
         self.stdout.write(self.style.SUCCESS("Garmin: "+", ".join(f"{k}={v}" for k,v in result.items())))

@@ -24,6 +24,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   };
   bool baselineConfirmed=false;
   bool acceptanceConfirmed=false;
+  bool recoveryConsent=false;
   Map<String,dynamic>? reviewForAcceptance;
   final outcomes=<String,String>{};
   final links=<String,Set<String>>{};
@@ -65,7 +66,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     setState((){
       busy=true;error=null;
       if(accepting)return;
-      report=null;acceptanceConfirmed=false;
+      report=null;acceptanceConfirmed=false;recoveryConsent=false;
       reviewForAcceptance=previewing?Map<String,dynamic>.from(body):null;
       confirmedDates.clear();
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
@@ -88,6 +89,22 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final setup=widget.setup;
     final canAnalyze=setup?['ready']!=false;
     final isReview=r?['mode']=='read_only_native_planning';
+    final isRecovery=r?['mode']=='garmin_recovery';
+    final recoveryStatus=r?['status'];
+    const recoveryLabels={
+      'unavailable':'Recuperación Garmin no disponible para esta cuenta o servidor.',
+      'consent_required':'Se necesita tu autorización independiente para recopilar datos de recuperación.',
+      'waiting_sync':'Autorización registrada. Se recopilarán los datos en la próxima sincronización Garmin del servidor.',
+      'binding_changed':'La clave o vinculación ha cambiado. Revoca la autorización anterior antes de volver a activar.',
+      'invalid_snapshot':'La copia cifrada no se ha podido validar. No se muestran valores.',
+      'observations':'Observaciones de recuperación de Garmin.',
+      'stale_observations':'Datos de una sincronización anterior. No se consideran actuales.',
+      'revoked':'Autorización revocada y copia activa eliminada.',
+    };
+    const sourceLabels={'parsed_candidate_schema':'Recibido; pendiente de validación','request_failed':'Solicitud fallida','schema_review_required':'Formato pendiente de revisión'};
+    final recoveryCoverage=isRecovery?(r?['coverage'] as Map?):null;
+    final recoverySources=isRecovery?(r?['sources'] as Map?):null;
+    final recoveryRecent=isRecovery?(r?['recent'] as List? ?? []):[];
     final isBaseline=r?['mode']=='baseline_archive';
     final isAccepted=r?['mode']=='accepted_scientific_plan';
     final acceptedWeek=isAccepted?DateTime.tryParse(r?['week_start']?.toString()??''):null;
@@ -154,12 +171,48 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         OutlinedButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
         OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
         OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
+        OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
       ],
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isRecovery)...[
+          Text(recoveryLabels[recoveryStatus]??'Revisión de recuperación pendiente.'),
+          if(recoveryStatus=='consent_required')...[
+            const Text('El servidor recopilará las últimas 28 fechas cerradas de sueño, VFC nocturna y frecuencia cardíaca en reposo desde tu cuenta personal configurada. La copia se cifra y puedes revocar la autorización. No se usan todavía para ajustar automáticamente entrenamientos.'),
+            CheckboxListTile(key:const ValueKey('recovery-consent'),value:recoveryConsent,
+              title:const Text('Autorizo estos datos de recuperación y confirmo que la cuenta Garmin es mía.'),
+              onChanged:(v)=>setState(()=>recoveryConsent=v==true)),
+            FilledButton(key:const ValueKey('recovery-grant'),onPressed:recoveryConsent?()=>requestReport({'action':'grant_recovery','consent':true,'own_account':true}):null,
+              child:const Text('Autorizar recuperación Garmin')),
+          ],
+          if(recoveryCoverage!=null&&recoverySources!=null)...[
+            Text("Ventana: ${r['start']} — ${r['end']}"),
+            for(final item in {'sleep':'Sueño','hrv':'VFC nocturna','daily':'FC en reposo'}.entries)
+              ListTile(contentPadding:EdgeInsets.zero,title:Text(item.value),
+                subtitle:Text(sourceLabels[recoverySources[item.key]]??'No disponible'),
+                trailing:Text("${recoveryCoverage[item.key]} / 28 días")),
+            const Text('Últimas siete fechas de la copia:'),
+            for(final day in recoveryRecent)
+              Card(child:ListTile(
+                title:Text(day['date'].toString()),
+                subtitle:Text("Sueño: ${day['sleep_seconds']==null?'Sin dato':"${(day['sleep_seconds']/3600).toStringAsFixed(1)} h"} · VFC: ${day['overnight_hrv_ms']==null?'Sin dato':"${day['overnight_hrv_ms']} ms"} · FC reposo: ${day['resting_hr_bpm']==null?'Sin dato':"${day['resting_hr_bpm']} ppm"}"),
+              )),
+            const Text('VFC nocturna del proveedor, no RMSSD calculado de forma independiente. No hay comparación entre dispositivos ni una puntuación de recuperación validada.'),
+          ],
+          if(r['consented']==true)
+            OutlinedButton(key:const ValueKey('recovery-revoke'),onPressed:()async{
+              final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('¿Revocar recuperación Garmin?'),
+                content:const Text('Se detendrá la recopilación y se eliminará la copia activa. Las copias de seguridad antiguas pueden conservar datos cifrados.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Revocar y borrar'))],
+              ));
+              if(mounted&&ok==true)await requestReport({'action':'revoke_recovery','confirm':true});
+            },child:const Text('Revocar autorización y borrar copia activa')),
+        ],
         if(isAccepted)...[
           Text("Nuevas sesiones: ${r['created']} · Sesiones aceptadas aún en calendario: ${r['remaining_sessions']}"),
           Text("Semana desde ${r['week_start']}. En Plan podrás descargar sus archivos FIT."),

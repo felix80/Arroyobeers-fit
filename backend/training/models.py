@@ -179,3 +179,14 @@ class ScientificPlanBaseline(models.Model):
         if not self._state.adding:
             raise ValueError("La referencia semanal no se puede modificar.")
         return super().save(*args,**kwargs)
+
+
+class GarminRecoveryConsent(models.Model):
+    """Separate revocable opt-in and one encrypted rolling wellness snapshot."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    credential_binding = models.CharField(max_length=64,editable=False)
+    generation = models.CharField(max_length=64,editable=False)
+    granted_at = models.DateTimeField(auto_now_add=True)
+    as_of = models.DateField(null=True,blank=True)
+    nonce = models.BinaryField(null=True,blank=True,editable=False)
+    ciphertext = models.BinaryField(null=True,blank=True,editable=False)

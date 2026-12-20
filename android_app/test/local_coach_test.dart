@@ -179,4 +179,27 @@ void main(){
     await tester.tap(find.byKey(const ValueKey('view-accepted-plan')));
     expect(opened,DateTime(2026,12,21));
   });
+  testWidgets('Recuperación Garmin requiere consentimiento separado y permite revocar',(tester)async{
+    tester.view.physicalSize=const Size(1000,1800);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      if(body['action']=='recovery_status')return {'mode':'garmin_recovery','status':'consent_required','consented':false};
+      if(body['action']=='grant_recovery')return {'mode':'garmin_recovery','status':'waiting_sync','consented':true};
+      return {'mode':'garmin_recovery','status':'revoked','consented':false};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-recovery')));await tester.pumpAndSettle();
+    final grant=find.byKey(const ValueKey('recovery-grant'));
+    expect(tester.widget<FilledButton>(grant).onPressed,isNull);
+    await tester.tap(find.byKey(const ValueKey('recovery-consent')));await tester.pumpAndSettle();
+    await tester.tap(grant);await tester.pumpAndSettle();
+    expect(calls.last,{'action':'grant_recovery','consent':true,'own_account':true});
+    await tester.tap(find.byKey(const ValueKey('recovery-revoke')));await tester.pumpAndSettle();
+    await tester.tap(find.text('Revocar y borrar'));await tester.pumpAndSettle();
+    expect(calls.last,{'action':'revoke_recovery','confirm':true});
+    expect(find.text('Autorización revocada y copia activa eliminada.'),findsOneWidget);
+  });
 }
