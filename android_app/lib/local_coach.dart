@@ -90,12 +90,14 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final canAnalyze=setup?['ready']!=false;
     final isReview=r?['mode']=='read_only_native_planning';
     final isRecovery=r?['mode']=='garmin_recovery';
+    final isDaily=r?['mode']=='daily_joint_review';
     final recoveryStatus=r?['status'];
     const recoveryLabels={
       'unavailable':'Recuperación Garmin no disponible para esta cuenta o servidor.',
       'consent_required':'Se necesita tu autorización independiente para recopilar datos de recuperación.',
       'waiting_sync':'Autorización registrada. Se recopilarán los datos en la próxima sincronización Garmin del servidor.',
       'binding_changed':'La clave o vinculación ha cambiado. Revoca la autorización anterior antes de volver a activar.',
+      'consent_anchor_missing':'Autorización externa ausente o inválida. Revoca y vuelve a autorizar antes de sincronizar.',
       'invalid_snapshot':'La copia cifrada no se ha podido validar. No se muestran valores.',
       'observations':'Observaciones de recuperación de Garmin.',
       'stale_observations':'Datos de una sincronización anterior. No se consideran actuales.',
@@ -172,12 +174,37 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
         OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
         OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
+        OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
       ],
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isDaily)...[
+          Text("Fecha: ${r['as_of']}"),
+          const Text('Revisión necesaria. Esta consulta no cambia tu entrenamiento.'),
+          const Text('Sensaciones de hoy (1 a 5):'),
+          for(final item in wellbeingLabels.entries)
+            Text("${item.value}: ${r['wellbeing_today']?[item.key]??'Sin contestar'}"),
+          const Text('Duración registrada (fechas cerradas, no carga fisiológica):'),
+          for(final n in ['7','28'])
+            Text("Últimos $n días: ${r['load']?[n]?['recorded_minutes']??'Sin dato'} min · ${r['load']?[n]?['recorded_sessions']??'Sin dato'} sesiones"),
+          const Text('El historial no está confirmado; una fecha sin actividad no equivale a descanso.'),
+          if(r['recovery']?['status']=='no_current_snapshot')
+            const Text('Sin copia Garmin actual autorizada.')
+          else ...[
+            const Text('Cobertura Garmin: últimas 7 / 21 fechas anteriores'),
+            for(final item in {'sleep':'Sueño','hrv':'VFC nocturna','daily':'FC en reposo'}.entries)
+              Text("${item.value}: ${r['recovery']?['coverage']?[item.key]?['recent']??0}/7 · ${r['recovery']?['coverage']?[item.key]?['baseline']??0}/21"),
+            const Text('Pendiente de validar esquema y comparabilidad del dispositivo.'),
+          ],
+          const Text('Entrenamientos previstos para hoy:'),
+          if((r['today_sessions'] as List? ?? []).isEmpty)const Text('Sin sesiones registradas en el calendario.'),
+          for(final row in r['today_sessions']??[])
+            ListTile(title:Text(row['title'].toString()),subtitle:Text("${row['minutes']} min · ${row['completed']==true?'Marcada realizada':'Pendiente'}")),
+          const Text('La adaptación diaria está bloqueada hasta revisar el plan, sensaciones, síntomas, recuperación y carga.'),
+        ],
         if(isRecovery)...[
           Text(recoveryLabels[recoveryStatus]??'Revisión de recuperación pendiente.'),
           if(recoveryStatus=='consent_required')...[

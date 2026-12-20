@@ -117,6 +117,7 @@ class GarminWellnessTests(TestCase):
         r=recovery_status(self.user,self.today+timedelta(days=1))
         self.assertEqual(r["status"],"stale_observations")
         self.user.delete();self.assertFalse(GarminRecoveryConsent.objects.exists())
+        self.assertFalse(list(self.key.parent.glob("*.anchor")))
     def test_unconfirmed_sleep_and_conflicting_rhr_rejected(self):
         self.grant()
         class Invalid(FakeHealthAPI):
@@ -139,3 +140,48 @@ class GarminWellnessTests(TestCase):
         self.assertEqual(fake.calls,[])
         self.assertEqual(self.post({"action":"recovery_status"}).json()["status"],"unavailable")
         self.assertEqual(self.post({"action":"grant_recovery","consent":True,"own_account":True}).status_code,400)
+
+    def test_restore_after_revocation_does_not_restore_authorization(self):
+        self.grant();sync_recovery(FakeHealthAPI(self.today),self.user,self.cfg)
+        old=GarminRecoveryConsent.objects.values().get(user=self.user)
+        self.assertEqual(self.post({"action":"revoke_recovery","confirm":True}).status_code,200)
+        GarminRecoveryConsent.objects.create(**old)
+        self.assertEqual(self.post({"action":"recovery_status"}).json()["status"],"consent_anchor_missing")
+        fake=FakeHealthAPI(self.today)
+        self.assertEqual(sync_recovery(fake,self.user,self.cfg),"consent_anchor_missing")
+        self.assertEqual(fake.calls,[])
+        self.assertEqual(self.post({"action":"grant_recovery","consent":True,"own_account":True}).status_code,400)
+        self.post({"action":"revoke_recovery","confirm":True})
+        self.grant()
+        self.assertNotEqual(GarminRecoveryConsent.objects.get(user=self.user).generation,old["generation"])
+
+    def test_daily_review_joins_current_owner_observations_without_decision(self):
+        from .models import Activity,Workout,Wellbeing
+        self.grant();sync_recovery(FakeHealthAPI(self.today),self.user,self.cfg)
+        Activity.objects.create(user=self.user,date=self.today-timedelta(days=1),title="Closed",minutes=60)
+        Activity.objects.create(user=self.user,date=self.today,title="Open",minutes=120)
+        Activity.objects.create(user=self.other,date=self.today-timedelta(days=1),title="Foreign",minutes=90)
+        Workout.objects.create(user=self.user,date=self.today,title="My plan",minutes=45)
+        Workout.objects.create(user=self.other,date=self.today,title="Foreign plan",minutes=55)
+        Wellbeing.objects.create(user=self.user,date=self.today,sleep=4)
+        response=self.post({"action":"daily_joint_review"});r=response.json()
+        self.assertEqual(response.status_code,200);self.assertEqual(response["Cache-Control"],"no-store")
+        self.assertEqual(r["load"]["7"]["recorded_minutes"],60)
+        self.assertEqual(r["wellbeing_today"]["sleep"],4);self.assertIsNone(r["wellbeing_today"]["legs"])
+        self.assertEqual(len(r["today_sessions"]),1)
+        self.assertEqual(r["recovery"]["coverage"]["hrv"]["recent"],7)
+        self.assertFalse(r["recovery"]["coverage"]["hrv"]["comparison_available"])
+        self.assertIsNone(r["candidate"]);self.assertFalse(r["automatic_training_decision"])
+        self.assertEqual(Workout.objects.count(),2)
+        self.assertEqual(self.post({"action":"daily_joint_review","device_context_reviewed":True}).status_code,400)
+        self.client.force_authenticate(self.other);r=self.post({"action":"daily_joint_review"}).json()
+        self.assertEqual(r["recovery"]["status"],"no_current_snapshot")
+        self.assertEqual(r["load"]["7"]["recorded_minutes"],90)
+        self.assertIsNone(r["wellbeing_today"]["sleep"])
+
+    def test_daily_review_does_not_use_stale_or_revoked_snapshot(self):
+        from .daily_review import daily_review
+        self.grant();sync_recovery(FakeHealthAPI(self.today),self.user,self.cfg)
+        self.assertEqual(daily_review(self.user,self.today+timedelta(days=1))["recovery"]["status"],"no_current_snapshot")
+        self.post({"action":"revoke_recovery","confirm":True})
+        self.assertEqual(daily_review(self.user,self.today)["recovery"]["status"],"no_current_snapshot")

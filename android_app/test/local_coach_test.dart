@@ -202,4 +202,24 @@ void main(){
     expect(calls.last,{'action':'revoke_recovery','confirm':true});
     expect(find.text('Autorización revocada y copia activa eliminada.'),findsOneWidget);
   });
+  testWidgets('Revisión diaria muestra observaciones sin modificar sesiones',(tester)async{
+    tester.view.physicalSize=const Size(1000,1800);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      return {'mode':'daily_joint_review','status':'review_required','as_of':'2026-12-20',
+        'wellbeing_today':{'sleep':4},'load':{'7':{'recorded_minutes':60,'recorded_sessions':1}},
+        'recovery':{'status':'no_current_snapshot'},'today_sessions':[{'title':'Sesión de hoy','minutes':45,'completed':false}]};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-joint-review')));await tester.pumpAndSettle();
+    expect(calls,[{'action':'daily_joint_review'}]);
+    expect(find.text('Revisión diaria'),findsOneWidget);
+    expect(find.text('Sin copia Garmin actual autorizada.'),findsOneWidget);
+    expect(find.text('Sesión de hoy'),findsOneWidget);
+    expect(find.byKey(const ValueKey('local-save')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 }

@@ -47,8 +47,8 @@ def scientific_report(user,today):
         "excluded_open_day_sessions":report["quality"]["excluded_open_day_sessions"]},
         reasons=["No se interpreta la ausencia de actividad como descanso.",
                  "FTP, umbrales, sensores y temporización histórica pendientes de comprobación.",
-                 "Sueño y VFC de Garmin aún no sincronizados por este módulo.",
-                 "Los borradores supervisados no permiten guardar entrenamientos."])
+                 "Consulta Recuperación Garmin y Revisión diaria para las observaciones autorizadas.",
+                 "Los borradores solo se guardan mediante aceptación explícita."])
     return result
 
 

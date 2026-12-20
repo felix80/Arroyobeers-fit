@@ -360,6 +360,11 @@ def local_coach(request):
             return Response({"detail":"La oferta ha cambiado, caducado o tiene conflictos. Vuelve a revisar el calendario."},status=409)
         except InputError:
             return Response({"detail":"Oferta o confirmación no válida."},status=400)
+    if isinstance(body,dict) and body.get("action")=="daily_joint_review":
+        from .daily_review import daily_review
+        if set(body)!={"action"}:
+            return Response({"detail":"Solicitud no válida."},status=400)
+        return Response(daily_review(request.user,timezone.localdate()),headers={"Cache-Control":"no-store"})
     if isinstance(body,dict) and body.get("action") in ("recovery_status","grant_recovery","revoke_recovery"):
         from .garmin_wellness import recovery_status,grant_recovery,revoke_recovery
         try:

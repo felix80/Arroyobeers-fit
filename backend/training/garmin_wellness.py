@@ -4,7 +4,7 @@ Encrypted minimal rolling snapshot; explicit separate consent and key binding.
 No recovery prescription, clinical interpretation, or sensor comparability claim.
 """
 from datetime import timedelta
-import hashlib,hmac,json,os
+import hashlib,hmac,json,os,tempfile
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -14,6 +14,7 @@ from cycling_engine import InputError
 from garmin_recovery.wellness import PersonalHealthAdapter,fetch_recovery,review_trends
 from .garmin_personal import CONFIG,load_config,GarminError
 from .maintenance import private_dir,private_file
+from .garmin_queue import lock
 from .models import GarminRecoveryConsent
 
 KEY_PATH=CONFIG.parent/"garmin-recovery.key"
@@ -47,6 +48,63 @@ def _context(user):
         return cfg,key,_binding(user,cfg,key)
     except (GarminError,InputError,OSError,ValueError,TypeError):
         return None
+
+
+def _anchor_path(user):
+    return KEY_PATH.parent / f"garmin-recovery-consent-{user.pk}.anchor"
+
+
+def _anchor_lock(user):
+    return lock(KEY_PATH.parent, f"garmin-recovery-consent-{user.pk}.lock")
+
+
+def _anchor_digest(row,key):
+    message=json.dumps(["consent-anchor-v1",row.user_id,row.generation,row.credential_binding],separators=(",",":")).encode()
+    return hmac.new(key,message,hashlib.sha256).hexdigest()
+
+
+def _anchor_matches(user,row,key):
+    try:
+        private_dir(KEY_PATH.parent)
+        path=private_file(_anchor_path(user))
+        if path.stat().st_size!=64:return False
+        return hmac.compare_digest(path.read_text(encoding="ascii"),_anchor_digest(row,key))
+    except (OSError,ValueError,TypeError):
+        return False
+
+
+def _fsync_directory(root):
+    fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+
+def _write_anchor(user,row,key):
+    root=private_dir(KEY_PATH.parent)
+    fd,tmp=tempfile.mkstemp(prefix=".recovery-consent-",dir=root)
+    try:
+        with os.fdopen(fd,"w",encoding="ascii") as f:
+            f.write(_anchor_digest(row,key));f.flush();os.fsync(f.fileno())
+        os.replace(tmp,_anchor_path(user))
+        _fsync_directory(root)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
+
+def _remove_anchor(user):
+    root=private_dir(KEY_PATH.parent)
+    _anchor_path(user).unlink(missing_ok=True)
+    _fsync_directory(root)
+
+
+def remove_anchor_on_delete(sender,instance,**kwargs):
+    # Cascade/admin deletion must also invalidate the external authorization.
+    # No filesystem lock inside DB deletion: avoid lock-order inversion.
+    path=KEY_PATH.parent / f"garmin-recovery-consent-{instance.user_id}.anchor"
+    if path.exists() or path.is_symlink():
+        root=private_dir(KEY_PATH.parent)
+        path.unlink(missing_ok=True)
+        _fsync_directory(root)
 
 
 def _aad(row,as_of):
@@ -110,6 +168,7 @@ def recovery_status(user,today):
     if row is None:return _basic("consent_required")
     _,key,binding=ctx
     if not hmac.compare_digest(row.credential_binding,binding):return _basic("binding_changed",True)
+    if not _anchor_matches(user,row,key):return _basic("consent_anchor_missing",True)
     if row.as_of is None:return _basic("waiting_sync",True)
     if row.as_of>today:return _basic("invalid_snapshot",True)
     try:report=_decrypt(row,key)
@@ -137,27 +196,57 @@ def recovery_status(user,today):
     return out
 
 
+def current_recovery_report(user,today):
+    """Only exact current, authorized closed-window observations."""
+    row=GarminRecoveryConsent.objects.filter(user=user,as_of=today).first()
+    ctx=_context(user)
+    if row is None or ctx is None:return None
+    _,key,binding=ctx
+    if not hmac.compare_digest(row.credential_binding,binding) or not _anchor_matches(user,row,key):return None
+    try:return _decrypt(row,key)
+    except InputError:return None
+
+
 def grant_recovery(user,today,body):
     if set(body)!={"action","consent","own_account"} or body["consent"] is not True or body["own_account"] is not True:
         raise InputError("Consentimiento separado requerido")
     ctx=_context(user)
     if ctx is None:raise InputError("No hay vinculación personal y clave de recuperación")
-    _,_,binding=ctx
-    with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        row=GarminRecoveryConsent.objects.filter(user=user).first()
-        if row is not None and not hmac.compare_digest(row.credential_binding,binding):
-            raise InputError("Revoca la vinculación anterior primero")
-        if row is None:
-            GarminRecoveryConsent.objects.create(user=user,credential_binding=binding,generation=os.urandom(32).hex())
+    _,key,binding=ctx
+    try:
+        with _anchor_lock(user):
+            with transaction.atomic():
+                fresh=get_user_model().objects.select_for_update().get(pk=user.pk)
+                new_ctx=_context(fresh)
+                if new_ctx is None or not hmac.compare_digest(new_ctx[2],binding):
+                    raise InputError("Vinculación modificada")
+                row=GarminRecoveryConsent.objects.filter(user=user).first()
+                if row is not None:
+                    if not hmac.compare_digest(row.credential_binding,binding) or not _anchor_matches(user,row,key):
+                        raise InputError("Revoca la vinculación anterior primero")
+                    created=False
+                else:
+                    row=GarminRecoveryConsent.objects.create(user=user,credential_binding=binding,generation=os.urandom(32).hex())
+                    created=True
+            if created:_write_anchor(user,row,key)
+    except (OSError,ValueError) as exc:
+        if isinstance(exc,InputError):raise
+        raise InputError("No se pudo guardar la autorización privada") from None
     return recovery_status(user,today)
 
 
 def revoke_recovery(user,body):
     if set(body)!={"action","confirm"} or body["confirm"] is not True:raise InputError("Confirmación requerida")
-    with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        GarminRecoveryConsent.objects.filter(user=user).delete()
+    try:
+        with _anchor_lock(user):
+            # External anchor is removed durably BEFORE deleting the database row.
+            # Restoring a database backup must never restore authorization.
+            _remove_anchor(user)
+            with transaction.atomic():
+                get_user_model().objects.select_for_update().get(pk=user.pk)
+                GarminRecoveryConsent.objects.filter(user=user).delete()
+    except (OSError,ValueError):
+        raise InputError("No se pudo revocar la autorización privada") from None
     return _basic("revoked")
 
 
@@ -174,17 +263,19 @@ def sync_recovery(client,user,cfg,today=None):
     _,key,binding=ctx
     if not hmac.compare_digest(binding,_binding(user,cfg,key)) or not hmac.compare_digest(row.credential_binding,binding):
         return "binding_changed"
+    if not _anchor_matches(user,row,key):return "consent_anchor_missing"
     if row.as_of is not None and row.as_of>=today:return "already_current"
     generation=row.generation
     report=_minimal(fetch_recovery(PersonalHealthAdapter(client),user.pk,user.pk,str(today-timedelta(days=28)),
                                     str(today-timedelta(days=1)),str(today),consented=True),today)
-    with transaction.atomic():
+    with _anchor_lock(user),transaction.atomic():
         current_user=get_user_model().objects.select_for_update().filter(pk=user.pk,is_active=True,is_superuser=False).first()
         current=GarminRecoveryConsent.objects.filter(user=user,generation=generation).first()
         if current_user is None or current is None:return "revoked_or_changed"
         new_ctx=_context(current_user)
         if new_ctx is None or not hmac.compare_digest(new_ctx[2],binding) or not hmac.compare_digest(current.credential_binding,binding):
             return "revoked_or_changed"
+        if not _anchor_matches(user,current,key):return "revoked_or_changed"
         if current.as_of is not None and current.as_of>=today:return "already_current"
         if timezone.localdate()!=today:return "date_changed"
         nonce,ciphertext=_encrypt(current,report,key,today)
