@@ -290,7 +290,7 @@ class _ClubHomeState extends State<ClubHome> {
       if(dashboard['overview'] is Map)TrainingOverview(data:dashboard['overview']),
       if(wellbeing is Map)WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing),
       const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
-      Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Genera una sesión desde Entrenador':'${next['date']} · ${next['minutes']} min'))),
+      Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Revisa tu planificación desde Entrenador':'${next['date']} · ${next['minutes']} min'))),
       const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor.':'Garmin: sin datos conectados.')
     ]);
   }

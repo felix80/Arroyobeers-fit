@@ -8,7 +8,7 @@ FIELDS={
  "Activity":("user_id","id","date","minutes","distance_km","elevation_m","duration_seconds","normalized_power","ftp_at_activity","source","power_summary","heart_rate_summary","garmin_activity_id","file_digest"),
  "FTPRecord":("user_id","date","watts"),
  "HRThresholdRecord":("user_id","date","vt1_bpm","vt2_bpm"),
- "Competition":("user_id","date","discipline","distance_km","elevation_m"),
+ "Competition":("user_id","id","date","discipline","distance_km","elevation_m","priority"),
  "Wellbeing":("user_id","date","sleep","legs","stress","motivation"),
 }
 def snapshot_from_models(models, user_id, as_of):

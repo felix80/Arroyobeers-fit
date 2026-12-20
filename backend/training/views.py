@@ -304,10 +304,12 @@ def coach_context(request):
 @api_view(["GET","POST"])
 def local_coach(request):
     """Single scientific coach; no old generator or automatic writes."""
-    from .local_coach import scientific_report, profile_setup
+    from .local_coach import scientific_report, profile_setup, planning_review
     if request.method=="GET":
         return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
+    if isinstance(body,dict) and body=={"action":"review_plan"}:
+        return Response(planning_review(request.user,timezone.localdate()))
     keys={"history_confirmed","ready","confirm"}
     if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
         return Response({"detail":"Solicitud de análisis no válida."},status=400)

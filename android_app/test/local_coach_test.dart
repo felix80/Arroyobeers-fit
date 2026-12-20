@@ -17,4 +17,22 @@ void main(){
     expect(find.byKey(const ValueKey('local-save')),findsNothing);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('La revisión muestra bloqueos sin ofrecer guardado',(tester)async{
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      return {'mode':'read_only_native_planning','status':'planning_review',
+        'reasons':['Historial pendiente'],'season':[{'week_start':'2026-12-21','week_end':'2026-12-27','focus':'competition_review'}]};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-review')));
+    await tester.pumpAndSettle();
+    expect(calls,[{'action':'review_plan'}]);
+    expect(find.text('Revisión de planificación'),findsOneWidget);
+    expect(find.text('• Historial pendiente'),findsOneWidget);
+    expect(find.byKey(const ValueKey('local-save')),findsNothing);
+    await tester.ensureVisible(find.text('Esquema orientativo de temporada'));
+    await tester.tap(find.text('Esquema orientativo de temporada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Competición: revisar'),findsOneWidget);
+  });
 }
