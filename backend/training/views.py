@@ -304,19 +304,32 @@ def coach_context(request):
 @api_view(["GET","POST"])
 def local_coach(request):
     """Single scientific coach; no old generator or automatic writes."""
-    from .local_coach import scientific_report, profile_setup, planning_review
+    from .local_coach import scientific_report, profile_setup, planning_review, prepare_draft, preview_draft, StaleDraftReview
+    from cycling_engine import InputError
     if request.method=="GET":
         return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
     if isinstance(body,dict) and body=={"action":"review_plan"}:
         return Response(planning_review(request.user,timezone.localdate()))
+    if isinstance(body,dict) and body.get("action") in ("prepare_draft","preview_draft"):
+        try:
+            if body["action"]=="prepare_draft":
+                if set(body)!={"action"}:raise InputError("Solicitud no válida")
+                result=prepare_draft(request.user,timezone.localdate())
+            else:
+                result=preview_draft(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"La revisión ha caducado o los datos han cambiado. Vuelve a abrir la lista."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
     keys={"history_confirmed","ready","confirm"}
     if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
         return Response({"detail":"Solicitud de análisis no válida."},status=400)
     if body and any(type(body.get(k)) is not bool for k in keys):
         return Response({"detail":"Confirmaciones no válidas."},status=400)
     if body.get("confirm") is True or "plan" in body:
-        return Response({"detail":"La generación y el guardado por el entrenador están desactivados durante la integración."},status=409)
+        return Response({"detail":"El guardado está desactivado; la consulta de borradores exige una revisión individual."},status=409)
     return Response(scientific_report(request.user,timezone.localdate()))
 
 

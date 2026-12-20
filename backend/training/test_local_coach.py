@@ -80,3 +80,80 @@ class LocalCoachTests(TestCase):
         self.profile.daily_limits={"3":75};self.profile.save()
         p=self.post({"action":"review_plan"}).json()
         self.assertEqual(p["status"],"blocked");self.assertEqual(p["season"],[])
+
+    def draft_fixture(self):
+        from .models import Wellbeing
+        # Synthetic duration only; no real user data or device calibration.
+        for offset in (3,5,8,10,12,15,17,19):
+            Activity.objects.create(user=self.user,date=self.today-timedelta(days=offset),title="Example",minutes=45)
+        self.profile.daily_limits={"0":60,"1":60,"2":60,"3":0,"4":60,"5":90,"6":90}
+        self.profile.save()
+        Wellbeing.objects.create(user=self.user,date=self.today,sleep=4,legs=4,stress=4,motivation=4)
+        check=self.post({"action":"prepare_draft"}).json()
+        return check,{"action":"preview_draft","ticket":check["ticket"],
+                      "confirmed_dates":[d["date"] for d in check["days"]],
+                      "calendar_reviewed":True,"efforts_reviewed":True,"load_reviewed":True,"symptoms_none":True}
+
+    def test_self_review_draft_preview_only(self):
+        check,body=self.draft_fixture()
+        self.assertEqual(len(check["days"]),20)
+        self.assertNotIn(str(self.today),body["confirmed_dates"])
+        self.assertLess(max(d["minutes"] for d in check["days"]),500)
+        response=self.post(body);self.assertEqual(response.status_code,200)
+        result=response.json();self.assertEqual(result["status"],"draft_for_human_review")
+        self.assertTrue(result["sessions"]);self.assertEqual(result["calendar_source"],"athlete_self_attestation")
+        self.assertFalse(result["prescription_enabled"]);self.assertFalse(result["historical_calibration_verified"])
+        self.assertFalse(result["automatic_save"]);self.assertEqual(result["plan"]["sessions"],[])
+        self.assertFalse(Workout.objects.exists())
+        self.assertNotIn("steps",result["sessions"][0])
+        self.assertNotIn("power",str(result["sessions"]))
+        self.assertTrue(all(date.fromisoformat(r["date"]).weekday()!=3 for r in result["sessions"]))
+
+    def test_incomplete_review_no_draft(self):
+        _,body=self.draft_fixture()
+        body["confirmed_dates"].pop();body["symptoms_none"]=False
+        p=self.post(body).json();self.assertEqual(p["status"],"blocked")
+        self.assertIn("history_not_confirmed",p["blockers"]);self.assertIn("current_symptoms_not_cleared",p["blockers"])
+        self.assertEqual(p["sessions"],[])
+
+    def test_draft_ticket_owner_tamper_and_expiry(self):
+        _,body=self.draft_fixture()
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.post(body).status_code,409)
+        self.client.force_authenticate(self.user)
+        with patch("django.core.signing.time.time",return_value=0):
+            old=self.post({"action":"prepare_draft"}).json()["ticket"]
+        with patch("django.core.signing.time.time",return_value=901):
+            self.assertEqual(self.post({**body,"ticket":old}).status_code,409)
+        self.assertEqual(self.post({**body,"ticket":body["ticket"]+"x"}).status_code,409)
+
+    def test_draft_ticket_invalidated_by_new_data(self):
+        _,body=self.draft_fixture()
+        Activity.objects.create(user=self.user,date=self.today-timedelta(days=2),title="New",minutes=10)
+        self.assertEqual(self.post(body).status_code,409)
+        self.assertFalse(Workout.objects.exists())
+
+    def test_draft_ticket_invalidated_by_calendar_edit(self):
+        start=self.today-timedelta(days=self.today.weekday())+timedelta(days=7)
+        w=Workout.objects.create(user=self.user,date=start,minutes=30,title="Planned")
+        _,body=self.draft_fixture()
+        w.title="Changed";w.save()
+        self.assertEqual(self.post(body).status_code,409)
+
+    def test_invalid_day_and_payload_rejected(self):
+        _,body=self.draft_fixture()
+        for change in ({"confirmed_dates":[str(self.today)]},{"confirmed_dates":[body["confirmed_dates"][0]]*2},
+                       {"symptoms_none":"true"},{"calibration":{"ftp":300}},{"confirm":True}):
+            self.assertEqual(self.post({**body,**change}).status_code,400)
+        self.assertEqual(self.post({"action":"prepare_draft","user_id":self.other.pk}).status_code,400)
+
+    def test_competition_and_poor_wellbeing_block_draft(self):
+        from .models import Competition,Wellbeing
+        _,body=self.draft_fixture()
+        next_week=self.today-timedelta(days=self.today.weekday())+timedelta(days=7)
+        Competition.objects.create(user=self.user,title="Example race",date=next_week,discipline="road")
+        Wellbeing.objects.filter(user=self.user,date=self.today).update(sleep=1)
+        check=self.post({"action":"prepare_draft"}).json()
+        p=self.post({**body,"ticket":check["ticket"]}).json()
+        self.assertEqual(p["status"],"blocked");self.assertIn("race_duration_unknown",p["blockers"])
+        self.assertIn("wellbeing_review_required",p["blockers"])

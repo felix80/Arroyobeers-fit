@@ -40,7 +40,7 @@ const guideSections=<GuideSection>[
     'Pulsa Analizar mi historial. El servidor calcula duración registrada y cobertura de muestras de potencia y FC de los últimos 7, 30 y 90 días cerrados.',
     'Pulsa Revisar planificación para consultar el esquema conceptual de temporada y los requisitos de revisión. No crea entrenamientos ni establece intensidad o volumen.',
     'La ausencia de una actividad no equivale a descanso. La calibración histórica, el sueño y la VFC automáticos y la generación de planes están pendientes de validación.',
-    'En esta fase no se generan ni guardan entrenamientos desde el entrenador; las sesiones existentes siguen disponibles en Plan.',
+    'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. No se guarda ni exporta; las sesiones existentes siguen disponibles en Plan.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
     'En Plan → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
