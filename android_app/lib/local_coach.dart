@@ -21,11 +21,47 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     'load_reviewed':false,
     'symptoms_none':false,
   };
+  bool baselineConfirmed=false;
+  final outcomes=<String,String>{};
+  final links=<String,Set<String>>{};
+  final adaptiveChecks=<String,bool>{
+    'missed_reviewed':false,
+    'unplanned_reviewed':false,
+    'other_load_reviewed':false,
+    'calendar_changes_reviewed':false,
+  };
+  String decision='unknown';
+  int? reducedCap;
+  Future<void> chooseLinks(String session,List<dynamic> activities) async {
+    final selected=<String>{...?links[session]};
+    final result=await showDialog<Set<String>>(context:context,builder:(dialogContext)=>StatefulBuilder(
+      builder:(context,setDialogState)=>AlertDialog(
+        title:const Text('Vincular actividades realizadas'),
+        content:SizedBox(width:360,height:300,child:ListView(children:[
+          if(activities.isEmpty)const Text('No hay actividades registradas en la semana.'),
+          for(final row in activities)
+            CheckboxListTile(
+              title:Text(row['title'].toString()),
+              subtitle:Text("${row['date']} · ${row['minutes']} min"),
+              value:selected.contains(row['id'].toString()),
+              onChanged:(v)=>setDialogState((){final id=row['id'].toString();if(v==true){selected.add(id);}else{selected.remove(id);}}),
+            ),
+        ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,selected),child:const Text('Confirmar enlaces')),
+        ],
+      ),
+    ));
+    if(mounted&&result!=null)setState(()=>links[session]=result);
+  }
   Future<void> analyze({bool review=false}) => requestReport(review?{'action':'review_plan'}:{});
   Future<void> requestReport(Map<String,dynamic> body) async {
     setState((){
       busy=true;report=null;error=null;
       confirmedDates.clear();
+      baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
+      for(final key in adaptiveChecks.keys){adaptiveChecks[key]=false;}
       for(final key in checks.keys){checks[key]=false;}
     });
     try {
@@ -44,10 +80,31 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final setup=widget.setup;
     final canAnalyze=setup?['ready']!=false;
     final isReview=r?['mode']=='read_only_native_planning';
-    final isChecklist=r?['mode']=='draft_checklist';
-    final isPreview=r?['mode']=='supervised_draft_preview';
+    final isBaseline=r?['mode']=='baseline_archive';
+    final isAdaptive=r?['mode']=='adaptive_checklist'&&r?['status']=='review_required';
+    final isChecklist=r?['mode']=='draft_checklist'||isAdaptive;
+    final isAdaptivePreview=r?['mode']=='adaptive_preview';
+    final isPreview=r?['mode']=='supervised_draft_preview'||isAdaptivePreview;
+    final previous=isAdaptive?(r?['previous_sessions'] as List? ?? []):[];
+    final observed=isAdaptive?(r?['observed_activities'] as List? ?? []):[];
+    final adherence=isAdaptivePreview?(r?['adherence'] as Map?):null;
     final days=isChecklist?(r?['days'] as List? ?? []):[];
-    final ready=days.isNotEmpty&&confirmedDates.length==days.length&&checks.values.every((v)=>v);
+    final usedLinks=links.values.expand((x)=>x).toList();
+    final adaptiveReady=!isAdaptive||(
+      previous.isNotEmpty&&previous.every((row){
+        final id=row['id'].toString();final status=outcomes[id];
+        return status=='skipped'||((status=='completed'||status=='partial')&&(links[id]?.isNotEmpty??false));
+      })&&usedLinks.toSet().length==usedLinks.length&&adaptiveChecks.values.every((v)=>v)&&
+      (decision=='maintain'||(decision=='reduce'&&reducedCap!=null&&reducedCap! >= 0&&reducedCap! <= 10080))
+    );
+    final ready=days.isNotEmpty&&confirmedDates.length==days.length&&checks.values.every((v)=>v)&&adaptiveReady;
+    const outcomeLabels={'unknown':'Sin revisar','completed':'Realizada','partial':'Parcial','skipped':'Omitida'};
+    const adaptiveLabels={
+      'missed_reviewed':'He revisado las sesiones parciales u omitidas.',
+      'unplanned_reviewed':'He revisado las actividades no enlazadas al plan.',
+      'other_load_reviewed':'He revisado otras cargas y actividades no registradas.',
+      'calendar_changes_reviewed':'He revisado cambios respecto a la referencia original.',
+    };
     const checkLabels={
       'calendar_reviewed':'He revisado mi disponibilidad y el calendario de entrenos y competiciones.',
       'efforts_reviewed':'He revisado los esfuerzos intensos y otras cargas recientes.',
@@ -84,12 +141,22 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         FilledButton.icon(key:const ValueKey('local-generate'),onPressed:busy||!canAnalyze?null:()=>analyze(),icon:const Icon(Icons.analytics_outlined),label:const Text('Analizar mi historial')),
         OutlinedButton.icon(key:const ValueKey('local-review'),onPressed:busy?null:()=>analyze(review:true),icon:const Icon(Icons.calendar_today_outlined),label:const Text('Revisar planificación')),
         OutlinedButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
+        OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
+        OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
       ],
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isBaseline&&r['status']=='review_required')...[
+          Text("Semana desde ${r['week_start']}"),
+          for(final row in r['sessions']??[])
+            ListTile(title:Text(row['title'].toString()),subtitle:Text("${row['date']} · ${row['minutes']} min")),
+          const Text('Confirma solo cuando el calendario esté revisado. La referencia de fechas y duración se conserva sin poder reemplazarla; no cambia las sesiones de Plan.'),
+          CheckboxListTile(key:const ValueKey('baseline-confirm'),title:const Text('Confirmo la referencia prevista'),value:baselineConfirmed,onChanged:(v)=>setState(()=>baselineConfirmed=v==true)),
+          FilledButton(key:const ValueKey('baseline-submit'),onPressed:baselineConfirmed?()=>requestReport({'action':'confirm_baseline','ticket':r['ticket'],'confirm':true}):null,child:const Text('Conservar referencia')),
+        ],
         if(isChecklist)...[
           const Text('Marca cada fecha solo si todos sus entrenamientos están registrados o si realmente no entrenaste. Si faltan actividades, sincroniza o corrige el historial antes de continuar. La revisión caduca a los 15 minutos.'),
           for(final day in days)
@@ -120,9 +187,47 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           for(final item in checkLabels.entries)
             CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.value),
               value:checks[item.key],onChanged:(v)=>setState(()=>checks[item.key]=v==true)),
+          if(isAdaptive)...[
+            const Divider(),
+            Text("Referencia original: semana desde ${r['previous_week']}"),
+            const Text('Declara el resultado de cada sesión y elige sus actividades reales. Una actividad no puede vincularse a dos sesiones. No se evalúa el cumplimiento de intensidad.'),
+            for(final row in previous)...[
+              Text("${row['date']} · ${row['title']} · ${row['minutes']} min",style:Theme.of(context).textTheme.titleSmall),
+              DropdownButton<String>(
+                key:ValueKey("outcome-${row['id']}"),value:outcomes[row['id'].toString()]??'unknown',isExpanded:true,
+                items:[for(final e in outcomeLabels.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],
+                onChanged:(v)=>setState((){final id=row['id'].toString();outcomes[id]=v??'unknown';if(v!='completed'&&v!='partial'){links.remove(id);}}),
+              ),
+              if(['completed','partial'].contains(outcomes[row['id'].toString()]))
+                OutlinedButton(key:ValueKey("links-${row['id']}"),onPressed:()=>chooseLinks(row['id'].toString(),observed),
+                  child:Text("Vincular actividades (${links[row['id'].toString()]?.length??0})")),
+            ],
+            if(usedLinks.toSet().length!=usedLinks.length)const Text('Hay actividades vinculadas más de una vez. Corrige los enlaces.'),
+            for(final item in adaptiveLabels.entries)
+              CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.value),
+                value:adaptiveChecks[item.key],onChanged:(v)=>setState(()=>adaptiveChecks[item.key]=v==true)),
+            DropdownButton<String>(key:const ValueKey('adaptive-decision'),isExpanded:true,value:decision,
+              items:const [
+                DropdownMenuItem(value:'unknown',child:Text('Selecciona una decisión')),
+                DropdownMenuItem(value:'maintain',child:Text('Mantener sin aumentar el volumen')),
+                DropdownMenuItem(value:'reduce',child:Text('Reducir el volumen')),
+              ],onChanged:(v)=>setState(()=>decision=v??'unknown')),
+            if(decision=='reduce')TextField(key:const ValueKey('adaptive-cap'),keyboardType:TextInputType.number,
+              decoration:const InputDecoration(labelText:'Límite semanal revisado (min)'),onChanged:(v)=>setState(()=>reducedCap=int.tryParse(v))),
+          ],
           FilledButton(key:const ValueKey('local-preview'),onPressed:ready?()=>requestReport({
-            'action':'preview_draft','ticket':r['ticket'],'confirmed_dates':confirmedDates.toList(),...checks,
+            'action':isAdaptive?'preview_adaptation':'preview_draft','ticket':r['ticket'],'confirmed_dates':confirmedDates.toList(),...checks,
+            if(isAdaptive)...{
+              'session_outcomes':[for(final row in previous){'session_id':row['id'].toString(),'status':outcomes[row['id'].toString()],
+                  'activity_ids':links[row['id'].toString()]?.toList()??<String>[] }],
+              'decision':decision,'reviewed_cap_minutes':decision=='reduce'?reducedCap:null,...adaptiveChecks,
+            },
           }):null,child:const Text('Consultar borrador sin guardar')),
+        ],
+        if(isAdaptivePreview&&adherence!=null)...[
+          Text("Previsto: ${adherence['planned_minutes']} min · Registrado: ${adherence['observed_minutes']} min"),
+          Text("Actividades sin enlace: ${adherence['unplanned_or_unlinked_activities']}"),
+          if(r['nonprogression_ceiling_minutes']!=null)Text("Techo de revisión sin progresión: ${r['nonprogression_ceiling_minutes']} min"),
         ],
         if(isPreview&&r['status']=='draft_for_human_review')...[
           Text("${r['next_week_start']} — ${r['next_week_end']} · ${r['draft_minutes']} min de borrador"),

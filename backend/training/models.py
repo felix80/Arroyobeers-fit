@@ -158,3 +158,24 @@ class Wellbeing(models.Model):
             models.CheckConstraint(condition=models.Q(motivation__isnull=True) | models.Q(motivation__range=(1, 5)), name="wellbeing_motivation_range"),
             models.CheckConstraint(condition=~models.Q(sleep__isnull=True, legs__isnull=True, stress__isnull=True, motivation__isnull=True), name="wellbeing_any_value"),
         ]
+
+
+class ScientificPlanBaseline(models.Model):
+    """Private, append-only weekly reference, not a calendar workout."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    week_start = models.DateField()
+    captured_on = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    content = models.JSONField()
+    content_digest = models.CharField(max_length=64,editable=False)
+    class Meta:
+        ordering = ["-week_start"]
+        constraints = [
+            models.UniqueConstraint(fields=["user","week_start"],name="scientific_baseline_user_week"),
+            models.CheckConstraint(condition=models.Q(captured_on__lt=models.F("week_start")),name="scientific_baseline_prospective"),
+        ]
+
+    def save(self,*args,**kwargs):
+        if not self._state.adding:
+            raise ValueError("La referencia semanal no se puede modificar.")
+        return super().save(*args,**kwargs)

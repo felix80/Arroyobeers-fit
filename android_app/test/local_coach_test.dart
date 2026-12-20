@@ -3,6 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ciclismo_ia/local_coach.dart';
 void main(){
   testWidgets('El entrenador científico analiza sin guardar planes',(tester)async{
+    tester.view.physicalSize=const Size(900,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final calls=<Map<String,dynamic>>[];
     await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
       calls.add(body);
@@ -18,6 +22,10 @@ void main(){
     expect(tester.takeException(),isNull);
   });
   testWidgets('La revisión muestra bloqueos sin ofrecer guardado',(tester)async{
+    tester.view.physicalSize=const Size(900,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final calls=<Map<String,dynamic>>[];
     await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
       calls.add(body);
@@ -74,5 +82,65 @@ void main(){
     expect(find.text('Borrador semanal para revisión'),findsOneWidget);
     expect(find.byKey(const ValueKey('local-save')),findsNothing);
     expect(tester.takeException(),isNull);
+  });
+  testWidgets('Conservar referencia exige confirmación explícita',(tester)async{
+    tester.view.physicalSize=const Size(1000,1300);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      if(body['action']=='prepare_baseline')return {'mode':'baseline_archive','status':'review_required',
+        'week_start':'2026-12-21','ticket':'example','sessions':[{'title':'Sesión prevista','date':'2026-12-21','minutes':60}]};
+      return {'mode':'baseline_archive','status':'archived','notice':'Referencia conservada'};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-baseline')));
+    await tester.pumpAndSettle();
+    final submit=find.byKey(const ValueKey('baseline-submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed,isNull);
+    await tester.tap(find.byKey(const ValueKey('baseline-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(calls.last,{'action':'confirm_baseline','ticket':'example','confirm':true});
+    expect(find.text('Referencia conservada'),findsOneWidget);
+  });
+  testWidgets('Adaptación requiere resultado y enlaces explícitos',(tester)async{
+    tester.view.physicalSize=const Size(1300,3000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      if(body['action']=='prepare_adaptation')return {'mode':'adaptive_checklist','status':'review_required','ticket':'example',
+        'days':[{'date':'2026-12-21','sessions':1,'minutes':45}],
+        'previous_week':'2026-12-21','previous_sessions':[{'id':'p1','date':'2026-12-21','title':'Prevista','minutes':60}],
+        'observed_activities':[{'id':'a1','title':'Actividad de ejemplo','date':'2026-12-21','minutes':45}],
+        'existing_sessions':[],'competitions':[]};
+      return {'mode':'adaptive_preview','status':'review_required','adherence':{'planned_minutes':60,'observed_minutes':45,'unplanned_or_unlinked_activities':0},'sessions':[]};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-adapt')));
+    await tester.pumpAndSettle();
+    final preview=find.byKey(const ValueKey('local-preview'));
+    expect(tester.widget<FilledButton>(preview).onPressed,isNull);
+    for(final key in ['review-day-2026-12-21','calendar_reviewed','efforts_reviewed','load_reviewed','symptoms_none','missed_reviewed','unplanned_reviewed','other_load_reviewed','calendar_changes_reviewed']){
+      final f=find.byKey(ValueKey(key));await tester.ensureVisible(f);await tester.tap(f);await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const ValueKey('outcome-p1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parcial').last);await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('links-p1')));await tester.pumpAndSettle();
+    await tester.tap(find.text('Actividad de ejemplo'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar enlaces'));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('adaptive-decision')));await tester.pumpAndSettle();
+    await tester.tap(find.text('Mantener sin aumentar el volumen').last);await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(preview).onPressed,isNotNull);
+    await tester.tap(preview);await tester.pumpAndSettle();
+    expect(calls.last['action'],'preview_adaptation');
+    expect(calls.last['session_outcomes'],[{'session_id':'p1','status':'partial','activity_ids':['a1']}]);
+    expect(find.text('Previsto: 60 min · Registrado: 45 min'),findsOneWidget);
+    expect(find.byKey(const ValueKey('local-save')),findsNothing);
   });
 }

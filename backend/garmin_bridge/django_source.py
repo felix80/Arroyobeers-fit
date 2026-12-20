@@ -5,7 +5,7 @@ from cycling_engine import InputError
 
 FIELDS={
  "Profile":("user_id","has_power","has_hr","has_trainer","intensity_preference","weekly_hours","rest_days","daily_limits"),
- "Activity":("user_id","id","date","minutes","distance_km","elevation_m","duration_seconds","normalized_power","ftp_at_activity","source","power_summary","heart_rate_summary","garmin_activity_id","file_digest"),
+ "Activity":("user_id","id","title","date","minutes","distance_km","elevation_m","duration_seconds","normalized_power","ftp_at_activity","source","power_summary","heart_rate_summary","garmin_activity_id","file_digest"),
  "FTPRecord":("user_id","date","watts"),
  "HRThresholdRecord":("user_id","date","vt1_bpm","vt2_bpm"),
  "Competition":("user_id","id","date","discipline","distance_km","elevation_m","priority"),

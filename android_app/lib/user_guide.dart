@@ -40,6 +40,7 @@ const guideSections=<GuideSection>[
     'Pulsa Analizar mi historial. El servidor calcula duración registrada y cobertura de muestras de potencia y FC de los últimos 7, 30 y 90 días cerrados.',
     'Pulsa Revisar planificación para consultar el esquema conceptual de temporada y los requisitos de revisión. No crea entrenamientos ni establece intensidad o volumen.',
     'La ausencia de una actividad no equivale a descanso. La calibración histórica, el sueño y la VFC automáticos y la generación de planes están pendientes de validación.',
+    'Conservar referencia semanal guarda una copia de fechas y duración del calendario de la próxima semana, antes de iniciarla. No modifica Plan ni permite sustituir esa referencia. Revisar y adaptar semana anterior compara la última semana cerrada con su referencia, enlaces y resultados declarados; solo propone mantener o reducir la carga sin objetivos numéricos ni guardado automático.',
     'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. No se guarda ni exporta; las sesiones existentes siguen disponibles en Plan.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[

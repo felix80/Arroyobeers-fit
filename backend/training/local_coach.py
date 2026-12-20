@@ -169,7 +169,11 @@ def prepare_draft(user,today):
     ticket=signing.dumps({"uid":user.pk,"date":today.isoformat(),
                           "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},
                          salt="cycling-draft-review-v1")
-    return {"mode":"draft_checklist","status":"review_required","ticket":ticket,
+    return {**review_checklist(planning,context,report,existing,today),"ticket":ticket}
+
+
+def review_checklist(planning,context,report,existing,today):
+    return {"mode":"draft_checklist","status":"review_required",
             "days":_review_days(report,today),"availability":planning["availability"],
             "existing_sessions":[{"date":r["date"].isoformat(),"title":r["title"],"minutes":r["minutes"]} for r in existing],
             "competitions":[{"date":e["date"],"discipline":e["discipline"],"priority":e["priority"]}
@@ -197,24 +201,7 @@ def preview_draft(user,today,body):
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     if not constant_time_compare(signed.get("fingerprint",""),_review_fingerprint(snapshot,planning,context,existing)):
         raise StaleDraftReview("Datos modificados")
-    days=_review_days(report,today)
-    dates=body["confirmed_dates"]
-    if not isinstance(dates,list) or len(dates)>20 or any(type(d) is not str for d in dates):
-        raise InputError("Fechas no válidas")
-    expected={r["date"] for r in days}
-    if len(set(dates))!=len(dates) or not set(dates)<=expected:
-        raise InputError("Fecha duplicada o fuera de revisión")
-    flags=("calendar_reviewed","efforts_reviewed","load_reviewed","symptoms_none")
-    if any(type(body[k]) is not bool for k in flags):
-        raise InputError("Confirmaciones no válidas")
-    # Selected dates are explicit self-attestations, not independently verified
-    # device data. No blank date becomes an inferred rest.
-    reviewed=[{"date":r["date"],"status":"complete" if r["sessions"] else "rest"}
-              for r in days if r["date"] in dates]
-    planning.update(history_confirmed=set(dates)==expected,calendar_confirmed=body["calendar_reviewed"],
-                    recent_hard_effort_reviewed=body["efforts_reviewed"],
-                    recent_load_status="stable_for_draft" if body["load_reviewed"] else "unknown")
-    context["symptoms"]="none" if body["symptoms_none"] else "unknown"
+    reviewed=apply_review(planning,context,report,today,body)
     native=plan_native(snapshot,user.pk,planning,reviewed,context)
     out={"status":native["status"],"mode":"supervised_draft_preview","engine":VERSION,
          "blockers":native["blockers"],"reasons":[BLOCKER_LABELS.get(b,"Revisión técnica adicional requerida.") for b in native["blockers"]],"sessions":[],"plan":{"sessions":[]},"automatic_save":False,
@@ -233,3 +220,25 @@ def preview_draft(user,today,body):
                          for r in native["draft"]["sessions"]]
         out["draft_minutes"]=native["draft_minutes"]
     return out
+
+
+def apply_review(planning,context,report,today,body):
+    days=_review_days(report,today)
+    dates=body["confirmed_dates"]
+    if not isinstance(dates,list) or len(dates)>20 or any(type(d) is not str for d in dates):
+        raise InputError("Fechas no válidas")
+    expected={r["date"] for r in days}
+    if len(set(dates))!=len(dates) or not set(dates)<=expected:
+        raise InputError("Fecha duplicada o fuera de revisión")
+    flags=("calendar_reviewed","efforts_reviewed","load_reviewed","symptoms_none")
+    if any(type(body[k]) is not bool for k in flags):
+        raise InputError("Confirmaciones no válidas")
+    # Selected dates are explicit self-attestations, not independently verified
+    # device data. No blank date becomes an inferred rest.
+    reviewed=[{"date":r["date"],"status":"complete" if r["sessions"] else "rest"}
+              for r in days if r["date"] in dates]
+    planning.update(history_confirmed=set(dates)==expected,calendar_confirmed=body["calendar_reviewed"],
+                    recent_hard_effort_reviewed=body["efforts_reviewed"],
+                    recent_load_status="stable_for_draft" if body["load_reviewed"] else "unknown")
+    context["symptoms"]="none" if body["symptoms_none"] else "unknown"
+    return reviewed

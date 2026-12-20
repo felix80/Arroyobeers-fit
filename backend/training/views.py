@@ -323,6 +323,20 @@ def local_coach(request):
             return Response({"detail":"La revisión ha caducado o los datos han cambiado. Vuelve a abrir la lista."},status=409)
         except InputError:
             return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("prepare_baseline","confirm_baseline","prepare_adaptation","preview_adaptation"):
+        from .adaptive_coach import prepare_baseline,confirm_baseline,prepare_adaptation,preview_adaptation
+        try:
+            action=body["action"];today=timezone.localdate()
+            if action in ("prepare_baseline","prepare_adaptation"):
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=(prepare_baseline if action=="prepare_baseline" else prepare_adaptation)(request.user,today)
+            else:
+                result=(confirm_baseline if action=="confirm_baseline" else preview_adaptation)(request.user,today,body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Revisión caducada, modificada o ya archivada. Vuelve a abrir la revisión."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
     keys={"history_confirmed","ready","confirm"}
     if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
         return Response({"detail":"Solicitud de análisis no válida."},status=400)
