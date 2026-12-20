@@ -169,6 +169,7 @@ def preview_adaptation(user,today,body):
     if native["status"]=="draft_for_human_review":
         if native["target"]["mode"]!="rpe_open" or any(st["target"]!="open" or st["low"] is not None or st["high"] is not None
                     for row in native["draft"]["sessions"] for st in row["steps"]):raise InputError("Objetivo no autorizado")
-        result["sessions"]=[{k:r[k] for k in ("date","minutes","title","description")} for r in native["draft"]["sessions"]]
+        from .scientific_acceptance import offer_draft
         result["draft_minutes"]=native["draft_minutes"]
+        offer_draft(user,today,body,result,native["draft"]["sessions"],existing)
     return result

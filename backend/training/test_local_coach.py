@@ -105,7 +105,7 @@ class LocalCoachTests(TestCase):
         self.assertFalse(result["prescription_enabled"]);self.assertFalse(result["historical_calibration_verified"])
         self.assertFalse(result["automatic_save"]);self.assertEqual(result["plan"]["sessions"],[])
         self.assertFalse(Workout.objects.exists())
-        self.assertNotIn("steps",result["sessions"][0])
+        self.assertTrue(all(st["target"]=="open" and st["low"] is None and st["high"] is None for r in result["sessions"] for st in r["steps"]))
         self.assertNotIn("power",str(result["sessions"]))
         self.assertTrue(all(date.fromisoformat(r["date"]).weekday()!=3 for r in result["sessions"]))
 

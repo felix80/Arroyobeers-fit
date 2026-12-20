@@ -220,6 +220,21 @@ class Activities(OwnedViewSet):
 class Workouts(OwnedViewSet):
     serializer_class=WorkoutSerializer
 
+    @transaction.atomic
+    def create(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().create(request,*args,**kwargs)
+
+    @transaction.atomic
+    def update(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().update(request,*args,**kwargs)
+
+    @transaction.atomic
+    def destroy(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().destroy(request,*args,**kwargs)
+
     def get_queryset(self):
         return super().get_queryset().select_related("linked_activity")
 
@@ -337,6 +352,14 @@ def local_coach(request):
             return Response({"detail":"Revisión caducada, modificada o ya archivada. Vuelve a abrir la revisión."},status=409)
         except InputError:
             return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
+    if isinstance(body,dict) and body.get("action")=="accept_scientific_draft":
+        from .scientific_acceptance import accept_scientific_draft
+        try:
+            return Response(accept_scientific_draft(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"La oferta ha cambiado, caducado o tiene conflictos. Vuelve a revisar el calendario."},status=409)
+        except InputError:
+            return Response({"detail":"Oferta o confirmación no válida."},status=400)
     keys={"history_confirmed","ready","confirm"}
     if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
         return Response({"detail":"Solicitud de análisis no válida."},status=400)

@@ -85,7 +85,7 @@ class AdaptiveCoachTests(TestCase):
         self.assertEqual(p["nonprogression_ceiling_minutes"],45)
         self.assertLessEqual(p["draft_minutes"],45)
         self.assertFalse(p["automatic_progression"]);self.assertFalse(p["automatic_save"])
-        self.assertNotIn("stored_np_tss",str(p));self.assertNotIn("steps",p["sessions"][0])
+        self.assertNotIn("stored_np_tss",str(p));self.assertTrue(all(st["target"]=="open" and st["low"] is None and st["high"] is None for r in p["sessions"] for st in r["steps"]))
         self.assertEqual(Workout.objects.count(),2)
     def test_unknown_progression_and_foreign_links_block(self):
         body,other=self.confirmed_review()

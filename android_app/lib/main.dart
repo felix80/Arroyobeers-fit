@@ -316,8 +316,8 @@ class _ClubHomeState extends State<ClubHome> {
     tab=3;showingPerformance=false;showingCompetitions=false;
     await load();
   });
-  Future<void> openSavedPlan()=>run(()async{
-    tab=2;planMonth=DateTime.now();showingCompetitions=false;entries=[];await load();
+  Future<void> openSavedPlan(DateTime weekStart)=>run(()async{
+    tab=2;planMonth=weekStart;showingCompetitions=false;entries=[];await load();
   });
   Future<void> editProfile()async{
     if(demo||busy)return;

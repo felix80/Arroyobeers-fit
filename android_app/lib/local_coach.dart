@@ -5,7 +5,8 @@ class LocalCoachPage extends StatefulWidget {
   final bool demo;
   final bool embedded;
   final Map<String,dynamic>? setup;
-  final VoidCallback? onEditProfile,onSaved;
+  final VoidCallback? onEditProfile;
+  final ValueChanged<DateTime>? onSaved;
   const LocalCoachPage({super.key,required this.request,required this.demo,this.embedded=false,this.setup,this.onEditProfile,this.onSaved});
   @override State<LocalCoachPage> createState()=>_LocalCoachPageState();
 }
@@ -22,6 +23,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     'symptoms_none':false,
   };
   bool baselineConfirmed=false;
+  bool acceptanceConfirmed=false;
+  Map<String,dynamic>? reviewForAcceptance;
   final outcomes=<String,String>{};
   final links=<String,Set<String>>{};
   final adaptiveChecks=<String,bool>{
@@ -57,8 +60,13 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   }
   Future<void> analyze({bool review=false}) => requestReport(review?{'action':'review_plan'}:{});
   Future<void> requestReport(Map<String,dynamic> body) async {
+    final accepting=body['action']=='accept_scientific_draft';
+    final previewing=body['action']=='preview_draft'||body['action']=='preview_adaptation';
     setState((){
-      busy=true;report=null;error=null;
+      busy=true;error=null;
+      if(accepting)return;
+      report=null;acceptanceConfirmed=false;
+      reviewForAcceptance=previewing?Map<String,dynamic>.from(body):null;
       confirmedDates.clear();
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
       for(final key in adaptiveChecks.keys){adaptiveChecks[key]=false;}
@@ -66,7 +74,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     });
     try {
       final result=await widget.request(body);
-      if(mounted)setState(()=>report=result);
+      if(mounted)setState((){report=result;if(accepting){reviewForAcceptance=null;acceptanceConfirmed=false;}});
     } catch(e) {
       if(mounted)setState(()=>error=e.toString());
     } finally {
@@ -81,6 +89,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final canAnalyze=setup?['ready']!=false;
     final isReview=r?['mode']=='read_only_native_planning';
     final isBaseline=r?['mode']=='baseline_archive';
+    final isAccepted=r?['mode']=='accepted_scientific_plan';
+    final acceptedWeek=isAccepted?DateTime.tryParse(r?['week_start']?.toString()??''):null;
+    const stepLabels={'warmup':'Calentamiento','active':'Tramo suave','recovery':'Recuperación suave','cooldown':'Vuelta a la calma'};
     final isAdaptive=r?['mode']=='adaptive_checklist'&&r?['status']=='review_required';
     final isChecklist=r?['mode']=='draft_checklist'||isAdaptive;
     final isAdaptivePreview=r?['mode']=='adaptive_preview';
@@ -129,7 +140,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(widget.embedded)Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),
       Text('Análisis científico de entrenamiento',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Motor científico v0.28.0. El análisis utiliza tu historial registrado; permite revisar borradores sin guardar entrenamientos.'),
+      const Text('Motor científico v0.28.0. El análisis utiliza tu historial registrado; permite revisar y aceptar borradores suaves de forma explícita.'),
       if(widget.onEditProfile!=null)OutlinedButton.icon(onPressed:busy?null:widget.onEditProfile,icon:const Icon(Icons.edit),label:const Text('Configurar usuario')),
       if(setup!=null&&!canAnalyze)...[
         for(final message in setup['missing']??[])Text(message.toString()),
@@ -148,12 +159,18 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isAccepted)...[
+          Text("Nuevas sesiones: ${r['created']} · Sesiones aceptadas aún en calendario: ${r['remaining_sessions']}"),
+          Text("Semana desde ${r['week_start']}. En Plan podrás descargar sus archivos FIT."),
+          if(widget.onSaved!=null&&acceptedWeek!=null)
+            FilledButton(key:const ValueKey('view-accepted-plan'),onPressed:busy?null:()=>widget.onSaved!(acceptedWeek),child:const Text('Ver en Plan')),
+        ],
         if(isBaseline&&r['status']=='review_required')...[
           Text("Semana desde ${r['week_start']}"),
           for(final row in r['sessions']??[])
             ListTile(title:Text(row['title'].toString()),subtitle:Text("${row['date']} · ${row['minutes']} min")),
-          const Text('Confirma solo cuando el calendario esté revisado. La referencia de fechas y duración se conserva sin poder reemplazarla; no cambia las sesiones de Plan.'),
+          const Text('Confirma solo cuando el calendario esté revisado. La referencia no se puede reemplazar. Si vas a aceptar sesiones del entrenador, hazlo antes de conservar una referencia manual. La aceptación ya incluye su propia referencia.'),
           CheckboxListTile(key:const ValueKey('baseline-confirm'),title:const Text('Confirmo la referencia prevista'),value:baselineConfirmed,onChanged:(v)=>setState(()=>baselineConfirmed=v==true)),
           FilledButton(key:const ValueKey('baseline-submit'),onPressed:baselineConfirmed?()=>requestReport({'action':'confirm_baseline','ticket':r['ticket'],'confirm':true}):null,child:const Text('Conservar referencia')),
         ],
@@ -233,7 +250,19 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           Text("${r['next_week_start']} — ${r['next_week_end']} · ${r['draft_minutes']} min de borrador"),
           for(final row in r['sessions']??[])
             Card(child:ListTile(title:Text("${row['date']} · ${row['title']}"),
-              subtitle:Text("${row['minutes']} min · ${row['description']}"))),
+              subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text("${row['minutes']} min · ${row['description']}"),
+                for(final step in row['steps']??[])
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${step['seconds']} s · Sin objetivo numérico"),
+              ]))),
+          if(r['can_accept']==true&&reviewForAcceptance!=null)...[
+            const Text('La aceptación añade estas sesiones de intensidad libre a Plan y conserva una referencia de toda la semana. No sustituye sesiones existentes ni envía archivos automáticamente.'),
+            CheckboxListTile(key:const ValueKey('accept-confirm'),title:const Text('He revisado los pasos y confirmo guardar el borrador y la referencia semanal.'),
+              value:acceptanceConfirmed,onChanged:busy?null:(v)=>setState(()=>acceptanceConfirmed=v==true)),
+            FilledButton(key:const ValueKey('accept-submit'),onPressed:busy||!acceptanceConfirmed?null:()=>requestReport({
+              'action':'accept_scientific_draft','offer':r['acceptance_offer'],'review':reviewForAcceptance,'confirm':true,
+            }),child:const Text('Aceptar y añadir a Plan')),
+          ],
         ],
         if(windows is Map)
           for(final key in ['last_7','last_30','last_90'])

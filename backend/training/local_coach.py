@@ -216,9 +216,9 @@ def preview_draft(user,today,body):
             st["target"]!="open" or st["low"] is not None or st["high"] is not None
             for row in native["draft"]["sessions"] for st in row["steps"]):
             raise InputError("Objetivo no autorizado")
-        out["sessions"]=[{k:r[k] for k in ("date","minutes","title","description")}
-                         for r in native["draft"]["sessions"]]
+        from .scientific_acceptance import offer_draft
         out["draft_minutes"]=native["draft_minutes"]
+        offer_draft(user,today,body,out,native["draft"]["sessions"],existing)
     return out
 
 

@@ -143,4 +143,40 @@ void main(){
     expect(find.text('Previsto: 60 min · Registrado: 45 min'),findsOneWidget);
     expect(find.byKey(const ValueKey('local-save')),findsNothing);
   });
+  testWidgets('Aceptar exige confirmación y conserva exactamente la revisión',(tester)async{
+    tester.view.physicalSize=const Size(1000,2200);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    DateTime? opened;
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,onSaved:(day)=>opened=day,request:(body)async{
+      calls.add(body);
+      if(body['action']=='prepare_draft')return {'mode':'draft_checklist','ticket':'review-ticket',
+        'days':[{'date':'2026-12-19','sessions':1,'minutes':45}],
+        'availability':{'weekly_minutes':240,'daily_minutes':{'mon':60}},'existing_sessions':[],'competitions':[]};
+      if(body['action']=='preview_draft')return {'mode':'supervised_draft_preview','status':'draft_for_human_review','can_accept':true,
+        'acceptance_offer':'offer-ticket','next_week_start':'2026-12-21','next_week_end':'2026-12-27','draft_minutes':30,
+        'sessions':[{'date':'2026-12-21','title':'Resistencia suave','minutes':30,'description':'Borrador','steps':[{'seconds':1800,'intensity':'active','target':'open'}]}]};
+      return {'mode':'accepted_scientific_plan','status':'accepted','created':1,'remaining_sessions':1,'week_start':'2026-12-21'};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-draft')));
+    await tester.pumpAndSettle();
+    for(final key in ['review-day-2026-12-19','calendar_reviewed','efforts_reviewed','load_reviewed','symptoms_none']){
+      final f=find.byKey(ValueKey(key));await tester.ensureVisible(f);await tester.tap(f);await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.byKey(const ValueKey('local-preview')));
+    await tester.tap(find.byKey(const ValueKey('local-preview')));await tester.pumpAndSettle();
+    final submit=find.byKey(const ValueKey('accept-submit'));
+    expect(find.text('Tramo suave · 1800 s · Sin objetivo numérico'),findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed,isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('accept-confirm')));
+    await tester.tap(find.byKey(const ValueKey('accept-confirm')));await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
+    expect(calls.last,{'action':'accept_scientific_draft','offer':'offer-ticket','review':calls[1],'confirm':true});
+    expect(find.text('Entrenamientos aceptados'),findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('view-accepted-plan')));
+    await tester.tap(find.byKey(const ValueKey('view-accepted-plan')));
+    expect(opened,DateTime(2026,12,21));
+  });
 }
