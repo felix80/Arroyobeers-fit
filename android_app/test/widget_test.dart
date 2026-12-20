@@ -89,8 +89,8 @@ void main(){
   await tester.tap(find.text('Entrenador'));
   await tester.pumpAndSettle();
   expect(tester.takeException(),isNull);
-  expect(find.text('Planificar la próxima semana'),findsOneWidget);
-  expect(find.textContaining('la demostración no genera planes'),findsOneWidget);
+  expect(find.text('Análisis científico de entrenamiento'),findsOneWidget);
+  expect(find.textContaining('Disponible con tu cuenta real'),findsOneWidget);
   expect(find.text('Preparar contexto'),findsNothing);
   await tester.tap(find.byTooltip('Mi cuenta'));
   await tester.pumpAndSettle();

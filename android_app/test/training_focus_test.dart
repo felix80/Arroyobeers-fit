@@ -11,7 +11,7 @@ void main(){
       TrainingFocus(data:data,onCoach:(){opened=true;},onGoals:(){})))));
     expect(find.text('Objetivo ficticio'),findsOneWidget);
     expect(find.text('28 días'),findsOneWidget);
-    final button=find.text('Preparar próxima semana');
+    final button=find.text('Consultar entrenador científico');
     await tester.ensureVisible(button);
     await tester.tap(button);
     expect(opened,isTrue);

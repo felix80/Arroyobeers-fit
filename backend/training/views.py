@@ -303,27 +303,19 @@ def coach_context(request):
 
 @api_view(["GET","POST"])
 def local_coach(request):
-    """Preview and recheck a deterministic plan; no AI API or automatic writes."""
-    from .local_coach import create_proposal, profile_setup
+    """Single scientific coach; no old generator or automatic writes."""
+    from .local_coach import scientific_report, profile_setup
     if request.method=="GET":
         return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
     keys={"history_confirmed","ready","confirm"}
-    if (not isinstance(body,dict) or set(body) not in (keys,keys|{"plan"})
-            or any(type(body.get(k)) is not bool for k in keys)
-            or ("plan" in body)!=body["confirm"]):
-        return Response({"detail":"Indica confirmación de historial, disponibilidad para entrenar y si deseas guardar."},status=400)
-    today=timezone.localdate()
-    if not body["confirm"]:
-        return Response(create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"]))
-    with transaction.atomic():
-        # Re-evaluate the exact proposed sessions against current data before saving.
-        from django.contrib.auth import get_user_model
-        get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        fresh=create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"])
-        if fresh["status"]!="preview" or body["plan"]!=fresh["plan"]:
-            return Response({"detail":"La propuesta ya no coincide con los datos actuales. Regenera antes de guardar."},status=409)
-        return Response(accept_plan(request.user,parse_plan(fresh["plan"],today)))
+    if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
+        return Response({"detail":"Solicitud de análisis no válida."},status=400)
+    if body and any(type(body.get(k)) is not bool for k in keys):
+        return Response({"detail":"Confirmaciones no válidas."},status=400)
+    if body.get("confirm") is True or "plan" in body:
+        return Response({"detail":"La generación y el guardado por el entrenador están desactivados durante la integración."},status=409)
+    return Response(scientific_report(request.user,timezone.localdate()))
 
 
 @api_view(["POST"])

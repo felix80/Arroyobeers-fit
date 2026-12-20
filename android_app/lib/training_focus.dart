@@ -42,7 +42,7 @@ class TrainingFocus extends StatelessWidget {
         const SizedBox(height:8),
         const Text('Los avisos comparan el plan con tu perfil. No indican fatiga ni confirman descanso.'),
         Wrap(spacing:8,children:[
-          FilledButton(onPressed:onCoach,child:const Text('Preparar próxima semana')),
+          FilledButton(onPressed:onCoach,child:const Text('Consultar entrenador científico')),
         ]),
       ],
     )));

@@ -35,12 +35,11 @@ const guideSections=<GuideSection>[
     'Plan muestra el calendario mensual y la lista de sesiones del mes visible. Usa las flechas para cambiar de mes. Cada sesión se puede editar, borrar o descargar como FIT.',
     'Inicio calcula la cuenta atrás de la siguiente competición y de la principal. Los avisos de descanso o duración comparan el plan con los límites de tu perfil. No son un diagnóstico ni una predicción de rendimiento.',
   ]),
-  GuideSection('Entrenador autónomo (piloto)',Icons.auto_awesome,[
-    'Desde Inicio → Preparar próxima semana o Entrenador. En el entrenador se muestra tu disponibilidad real y qué falta. Configura tus horas semanales, descansos y minutos de cada día; el texto libre no sustituye esos límites.',
-    'Sincroniza tus actividades y registra sensaciones voluntariamente. Confirma que las dos últimas semanas representan tu entrenamiento y que no tienes síntomas que desaconsejen entrenar.',
-    'Pulsa Generar próxima semana. Se calcula un plan conservador de lunes a domingo según tu historial, disponibilidad, competiciones y sesiones ya previstas. Funciona en el servidor local.',
-    'Revisa cada sesión y sus pasos. El motor usa potencia con FTP histórico reciente confirmado, pulso con umbral reciente confirmado, o sensaciones si faltan referencias. Los topes son heurísticas de esta versión, no prescripciones clínicas.',
-    'Pulsa Añadir propuesta al calendario y confirma si estás conforme. No se modifica ninguna sesión existente. Si cambian los datos, vuelve a generar. Puedes exportar los FIT desde Plan.',
+  GuideSection('Entrenador científico (integración)',Icons.analytics_outlined,[
+    'Desde Inicio → Consultar entrenador científico o Entrenador. Configura tu perfil y sincroniza tus actividades con el método existente.',
+    'Pulsa Analizar mi historial. El servidor calcula duración registrada y cobertura de muestras de potencia y FC de los últimos 7, 30 y 90 días cerrados.',
+    'La ausencia de una actividad no equivale a descanso. La calibración histórica, el sueño y la VFC automáticos y la generación de planes están pendientes de validación.',
+    'En esta fase no se generan ni guardan entrenamientos desde el entrenador; las sesiones existentes siguen disponibles en Plan.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
     'En Plan → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
