@@ -242,3 +242,30 @@ class LocalCoachTests(TestCase):
         accept=dict(action="accept_scientific_draft",offer=data["acceptance_offer"],review=body,confirm=True)
         self.assertEqual(self.post(accept).status_code,200)
         self.assertEqual(Workout.objects.first().steps[0]["low"],107)
+
+    def test_context_and_structured_fit(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        import fitdecode
+        from .structured import weekly_context
+        from .workout_fit import encode_workout
+        recent=[dict(date=str(self.today-timedelta(days=i)),sleep_seconds=28800,overnight_hrv_ms=45) for i in range(7,0,-1)]
+        with patch("training.garmin_wellness.recovery_status",return_value=dict(status="observations",recent=recent)):
+            self.assertIn("8.0",weekly_context(self.user,self.today)[0])
+        with patch("training.garmin_wellness.recovery_status",return_value=dict(status="stale_observations",recent=recent)):
+            self.assertEqual(weekly_context(self.user,self.today),[])
+        self.profile.has_power=True
+        FTPRecord.objects.create(user=self.user,date=self.today,watts=238)
+        _,body=self.draft_fixture()
+        Activity.objects.filter(user=self.user).update(minutes=65)
+        body["ticket"]=self.post({"action":"prepare_draft"}).json()["ticket"]
+        body["structure"]=dict(mode="power",kind="tempo",confirmed=True)
+        preview=self.post(body).json()
+        accept=dict(action="accept_scientific_draft",offer=preview["acceptance_offer"],review=body,confirm=True)
+        self.assertEqual(self.post(accept).status_code,200)
+        workout=Workout.objects.get(title="Tempo")
+        data,_=encode_workout(workout)
+        with fitdecode.FitReader(BytesIO(data)) as reader:
+            steps=[m for m in reader if isinstance(m,fitdecode.FitDataMessage) and m.name=="workout_step"]
+        self.assertEqual(len(steps),len(workout.steps))
+        self.assertEqual(sum(s["intensity"]=="interval" for s in workout.steps),4)

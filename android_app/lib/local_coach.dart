@@ -439,6 +439,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if((r['competitions'] as List? ?? []).isEmpty)const Text('Ninguna registrada.'),
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
+          for(final note in r['weekly_context']??[]) Text(note.toString()),
           if(refs.isNotEmpty)...[
             const Text('Elige solo una referencia vigente para el sensor que usarás. Los objetivos FIT desactivan la adaptación diaria de esta semana.'),
             DropdownButton<String>(value:template,isExpanded:true,items:[
@@ -469,7 +470,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("${item.value}: ${wellbeing?[item.key]??'Sin registrar'}"),
           const Text('Si tienes síntomas o necesitas revisar tu recuperación, no confirmes el borrador. Actualiza tus sensaciones desde Inicio.'),
           for(final item in checkLabels.entries)
-            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.value),
+            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.key=='efforts_reviewed'&&template!='open'?'Confirmo la referencia, el sensor y la intensidad elegida tras revisar los esfuerzos recientes.':item.value),
               value:checks[item.key],onChanged:(v)=>setState(()=>checks[item.key]=v==true)),
           if(isAdaptive)...[
             const Divider(),
@@ -525,7 +526,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               if(basis['ftp_record']==null)const Text('Sin FTP histórico para esta fecha. El FTP del perfil se guarda por separado.'),
               if(basis['hr_record_date']!=null)Text("Umbrales de pulso registrados el ${basis['hr_record_date']}"),
               const Text('El borrador semanal solo genera pasos suaves de intensidad libre. El FTP y los umbrales registrados no fijan objetivos en el FIT.'),
-              const Text('El volumen se limita según las semanas cerradas revisadas y tu disponibilidad. Se revisan tus sensaciones de hoy. El sueño de Garmin, la VFC y las predicciones individuales no ajustan este borrador.'),
+              const Text('Se aplican tu disponibilidad y las semanas cerradas revisadas. Puedes consultar la recuperación antes de elegir. El entrenador no aumenta la carga automáticamente.'),
             ]),
           ],
           for(final row in r['sessions']??[])

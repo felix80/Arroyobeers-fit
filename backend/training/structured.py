@@ -43,6 +43,10 @@ def structure(snapshot, today, review, basis, rows):
     selected=max(candidates,key=lambda r:r["minutes"]) if hard else None
     race=min((e for e in snapshot["competitions"] if e["date"]>=rows[0]["date"] and e["priority"]=="A"),key=lambda e:e["date"],default=None)
     out=[]
+    if hard and race and focus=="specificity_review":
+        # Place sustained work on a long day, shorter repeats on a suitable weekday.
+        if race["discipline"]=="mtb" and kind=="vo2":
+            selected=min(candidates,key=lambda r:r["minutes"])
     for row in rows:
         minutes=row["minutes"]
         recovery=kind=="deload" or focus=="post_event_review"
@@ -59,14 +63,57 @@ def structure(snapshot, today, review, basis, rows):
             watts=ref["watts"]
             warm,main,cool=item["steps"]
             steps=[warm]
-            for _ in range(2):
+            # Same total minutes. Fragment the work in foundation and for MTB.
+            repeats=2
+            if focus=="aerobic_foundation_review" or (race and race["discipline"]=="mtb"):
+                repeats=4
+                duration//=2
+            pause=8//repeats
+            for _ in range(repeats):
                 steps.extend([dict(main,seconds=duration*60,intensity="interval",low=round(watts*lo/100),high=round(watts*hi/100)),
-                              dict(cool,seconds=240,intensity="recovery")])
-            steps.extend([dict(main,seconds=(minutes-28-2*duration)*60),cool])
+                              dict(cool,seconds=pause*60,intensity="recovery")])
+            steps.extend([dict(main,seconds=(minutes-28-repeats*duration)*60),cool])
             item.update(title=available["choices"][kind],steps=steps,
-                        description=f"Dos intervalos de {duration} min con 4 min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
+                        description=f"{repeats} intervalos de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
         if race:
+            item["description"]+=" "+course(race)
             item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
         out.append(item)
     basis.update(target_mode=mode,template=kind)
     return out
+
+
+def course(race):
+    if not race:
+        return "Sin prueba principal próxima."
+    distance = race["distance_km"] or 0
+    ascent = race["elevation_m"] or 0
+    terrain = "Practica la técnica en terreno conocido." if race["discipline"]=="mtb" else "Practica un ritmo regular."
+    if distance and ascent/distance >= 15:
+        terrain += " Elige un recorrido con subidas y regula el esfuerzo."
+    if distance >= 100:
+        terrain += " Ensaya la alimentación y la posición para una salida larga."
+    return terrain
+
+
+def weekly_context(user, today):
+    from .garmin_wellness import recovery_status
+    from .models import Workout
+    from statistics import median
+    state = recovery_status(user,today)
+    notes = []
+    if state["status"]=="observations":
+        for key,label,scale in [("sleep_seconds","Sueño (h)",3600),("overnight_hrv_ms","VFC nocturna (ms)",1)]:
+            recent = state["recent"]
+            last = recent[-1].get(key)
+            earlier = [r[key] for r in recent[:-1] if r.get(key) is not None]
+            if last is not None and len(earlier)>=4:
+                notes.append(f"{label} · {recent[-1]['date']} · {last/scale:.1f} · mediana de {len(earlier)} noches anteriores {median(earlier)/scale:.1f}")
+        if notes:
+            notes.append("Revisa tus sensaciones antes de elegir. Estos datos no autorizan un aumento de intensidad.")
+    history = Workout.objects.filter(user=user,date__gte=today-timedelta(days=28),date__lt=today,
+        completed=True,linked_activity__user=user,rpe__isnull=False)
+    ratings = list(history.values_list("rpe",flat=True))
+    if ratings:
+        notes.append(f"Últimos 28 días · {len(ratings)} sesiones enlazadas con esfuerzo registrado · mediana {median(ratings):g}/10.")
+    return notes

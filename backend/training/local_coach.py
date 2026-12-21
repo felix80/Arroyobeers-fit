@@ -6,7 +6,7 @@ from datetime import timedelta
 from cycling_engine import InputError
 from garmin_bridge.django_source import report_from_models
 from . import models
-from .structured import options
+from .structured import options, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
 VERSION="0.28.0"
@@ -171,7 +171,7 @@ def prepare_draft(user,today):
     ticket=signing.dumps({"uid":user.pk,"date":today.isoformat(),
                           "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},
                          salt="cycling-draft-review-v1")
-    return {"structure_options":options(snapshot,today),**review_checklist(planning,context,report,existing,today),"ticket":ticket}
+    return {"weekly_context":weekly_context(user,today),"structure_options":options(snapshot,today),**review_checklist(planning,context,report,existing,today),"ticket":ticket}
 
 
 def review_checklist(planning,context,report,existing,today):
