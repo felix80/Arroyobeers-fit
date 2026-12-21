@@ -41,7 +41,9 @@ void main(){
   expect(nav.destinations.cast<NavigationDestination>().map((d)=>d.label).toList(),
     ['Inicio','Entrenador','Actividad','Calendario','Club']);
   await tester.ensureVisible(find.text('Ver rendimiento'));
-  await tester.tap(find.text('Ver rendimiento'));
+  await tester.pumpAndSettle();
+  expect(find.text('Ver rendimiento').hitTestable(),findsOneWidget);
+  await tester.tap(find.text('Ver rendimiento').hitTestable());
   await tester.pumpAndSettle();
   expect(find.text('Rendimiento'),findsOneWidget);
   expect(find.text('30 días'),findsOneWidget);
