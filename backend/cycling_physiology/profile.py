@@ -114,6 +114,20 @@ def series_result(raw,rows,days):
        "span_days":span,"interpretation":interpretation,"stable_within_declared_margin_review":no_resolved,
        "not_a_fitness_or_plateau_diagnosis":True,"note":"Margen externo declarado; no estimado ni validado por el motor. La FC no mide eficiencia mecánica ni capacidad por sí sola."})
     return out
+def paired_ratio_metrics(p,h):
+    """Arithmetic only, after caller checks provenance and window eligibility."""
+    n=len(p)
+    if n<1200 or n%2 or len(h)!=n:
+        raise InputError("Ventana emparejada no válida")
+    if any(v is None or v<0 for v in p) or any(v is None or v<=0 for v in h):
+        raise InputError("Muestras incompletas")
+    if not steady(p) or abs(mean(p[n//2:])-mean(p[:n//2]))>mean(p)*.05:
+        raise InputError("Potencia no estable")
+    p1,p2=mean(p[:n//2]),mean(p[n//2:]);h1,h2=mean(h[:n//2]),mean(h[n//2:])
+    ef1,ef2=p1/h1,p2/h2
+    return {"half_seconds":n//2,"first_power_w":rd(p1),"second_power_w":rd(p2),"first_hr_bpm":rd(h1),"second_hr_bpm":rd(h2),"first_w_per_bpm":rd(ef1),"second_w_per_bpm":rd(ef2),
+            "ratio_loss_pct":rd(100*(1-ef2/ef1)),"definition":"100*(1-(P2/HR2)/(P1/HR1))","interpretation":"Positive = lower W/bpm in second half; descriptive, no universal cutoff."}
+
 def drift_result(raw,rows,days):
     q=obj(raw,"drift");fields(q,"id activity_id start_s duration_s steady_conditions_reviewed warmup_reviewed")
     sid=txt(q.get("id"),"drift.id");errors=[];a=lookup(rows,days,q.get("activity_id"),errors)
@@ -129,10 +143,7 @@ def drift_result(raw,rows,days):
         if p is None or h is None:errors.append("paired_stream_incomplete")
         elif not steady(p) or abs(mean(p[n//2:])-mean(p[:n//2]))>mean(p)*.05:errors.append("power_not_steady")
         if not errors:
-            p1,p2=mean(p[:n//2]),mean(p[n//2:]);h1,h2=mean(h[:n//2]),mean(h[n//2:])
-            ef1,ef2=p1/h1,p2/h2
-            result.update(status="descriptive",metrics={"half_seconds":n//2,"first_power_w":rd(p1),"second_power_w":rd(p2),"first_hr_bpm":rd(h1),"second_hr_bpm":rd(h2),"first_w_per_bpm":rd(ef1),"second_w_per_bpm":rd(ef2),
-             "ratio_loss_pct":rd(100*(1-ef2/ef1)),"definition":"100*(1-(P2/HR2)/(P1/HR1))","interpretation":"Positive = lower W/bpm in second half; descriptive, no universal cutoff."})
+            result.update(status="descriptive",metrics=paired_ratio_metrics(p,h))
     result["errors"]=unique_errors(errors);return result
 def durability_result(raw,rows,days):
     q=obj(raw,"durability");fields(q,"id activity_id fresh_start_s fatigued_start_s duration_s comparable_efforts_reviewed fresh_condition_reviewed prior_intensity_description")
