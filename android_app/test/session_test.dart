@@ -135,7 +135,8 @@ void main() {
     expect(find.text('Lunes: Sin indicar'),findsOneWidget);
     expect(find.text('Configurar usuario'),findsOneWidget);
     expect(find.text('Preparar contexto'),findsNothing);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('local-generate'))).onPressed,isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('local-generate'))).onPressed,isNull);
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('local-draft'))).onPressed,isNull);
   });
   testWidgets('Actividad: Actualizar solicita todo el historial y refresca tras completarse',(tester)async{
     saved=SavedSession(clubServer,'rider',token).encode();
