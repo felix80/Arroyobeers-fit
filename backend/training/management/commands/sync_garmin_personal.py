@@ -22,6 +22,8 @@ class Command(BaseCommand):
         except (OSError, ValueError, TypeError):
             self.stderr.write("Garmin: no se pudo guardar el diagnóstico local.")
     def handle(self,*args,**options):
+        if settings.GARMIN_INDIVIDUAL_ENABLED:
+            raise CommandError("Modo individual activo; utiliza el trabajador individual.")
         if settings.DEBUG:
             raise CommandError("Detén el servidor de pruebas y utiliza DJANGO_DEBUG=0 antes de sincronizar datos personales.")
         if options["capture_series"] and not options["consent_own_account"]:

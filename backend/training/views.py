@@ -86,6 +86,9 @@ def change_password(request):
 @api_view(["GET","POST"])
 def garmin_history(request):
     from django.conf import settings
+    if settings.GARMIN_INDIVIDUAL_ENABLED:
+        from .garmin_individual_api import history_response
+        return history_response(request)
     from .garmin_personal import load_config, GarminError
     from .garmin_queue import GarminQueue
     if settings.DEBUG or request.user.is_superuser or request.user.username=="demo":

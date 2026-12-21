@@ -174,35 +174,45 @@ def connect(user,api_key,*,own_account_confirmed=False):
     u=owner(user)
     root,key=storage()
     with lock(root,f"{u.pk}.lock"):
-        u=owner(u)
-        own_row(root,key,u)
-        with lock(root,"registry.lock"):
-            ensure_unique(root,key,u,api_key)
-        state=provider_check(api_key)
-        if state!="verified":
-            return {"status":state,"saved":False}
-        u=owner(u)
-        with lock(root,"registry.lock"):
-            ensure_unique(root,key,u,api_key)
-            row={"binding":binding(u),"generation":os.urandom(32).hex(),
-                 "api_key":api_key,"state":state,"checked_at":timezone.now().isoformat()}
-            write(root,key,u.pk,row)
-        return {**safe_status(row),"saved":True}
+        return connect_locked(root,key,u,api_key)
+
+
+def connect_locked(root,key,u,api_key):
+    """Trusted worker: caller holds owner's vault lock."""
+    u=owner(u)
+    own_row(root,key,u)
+    with lock(root,"registry.lock"):
+        ensure_unique(root,key,u,api_key)
+    state=provider_check(api_key)
+    if state!="verified":
+        return {"status":state,"saved":False}
+    u=owner(u)
+    with lock(root,"registry.lock"):
+        ensure_unique(root,key,u,api_key)
+        row={"binding":binding(u),"generation":os.urandom(32).hex(),
+             "api_key":api_key,"state":state,"checked_at":timezone.now().isoformat()}
+        write(root,key,u.pk,row)
+    return {**safe_status(row),"saved":True}
 
 
 def recheck(user):
     u=owner(user)
     root,key=storage()
     with lock(root,f"{u.pk}.lock"):
-        row=own_row(root,key,owner(u))
-        if row is None:
-            return safe_status(None)
-        row["state"]=provider_check(row["api_key"])
-        row["checked_at"]=timezone.now().isoformat()
-        owner(u)
-        with lock(root,"registry.lock"):
-            write(root,key,u.pk,row)
-        return safe_status(row)
+        return recheck_locked(root,key,u)
+
+
+def recheck_locked(root,key,u):
+    """Trusted worker: caller holds owner's vault lock."""
+    row=own_row(root,key,owner(u))
+    if row is None:
+        return safe_status(None)
+    row["state"]=provider_check(row["api_key"])
+    row["checked_at"]=timezone.now().isoformat()
+    owner(u)
+    with lock(root,"registry.lock"):
+        write(root,key,u.pk,row)
+    return safe_status(row)
 
 
 def disconnect(user,*,explicit_confirmation=False):
@@ -211,10 +221,14 @@ def disconnect(user,*,explicit_confirmation=False):
     u=owner(user)
     root,key=storage(allow_disabled=True)
     with lock(root,f"{u.pk}.lock"):
-        with lock(root,"registry.lock"):
-            # Never delete another owner's mismatched row.
-            own_row(root,key,owner(u))
-            path_for(root,u.pk).unlink(missing_ok=True)
-            fsync_dir(root)
+        return disconnect_locked(root,key,u)
+
+
+def disconnect_locked(root,key,u):
+    """Trusted worker: caller holds owner's vault lock."""
+    with lock(root,"registry.lock"):
+        own_row(root,key,owner(u))
+        path_for(root,u.pk).unlink(missing_ok=True)
+        fsync_dir(root)
     return {**safe_status(None),"live_credential_removed":True,
             "backups_erased":False,"provider_key_revoked":False}

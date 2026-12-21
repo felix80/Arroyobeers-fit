@@ -32,7 +32,7 @@ def load_recovery_key():
 
 
 def _allowed(user,cfg):
-    return settings.GARMIN_RECOVERY_ENABLED and not settings.DEBUG and user.is_active and not user.is_superuser and user.username.lower()!="demo" and cfg["username"]==user.username
+    return settings.GARMIN_RECOVERY_ENABLED and not settings.GARMIN_INDIVIDUAL_ENABLED and not settings.DEBUG and user.is_active and not user.is_superuser and user.username.lower()!="demo" and cfg["username"]==user.username
 
 
 def _binding(user,cfg,key):
@@ -40,7 +40,7 @@ def _binding(user,cfg,key):
 
 
 def _context(user):
-    if not settings.GARMIN_RECOVERY_ENABLED or settings.DEBUG or not user.is_active or user.is_superuser or user.username.lower()=="demo":return None
+    if not settings.GARMIN_RECOVERY_ENABLED or settings.GARMIN_INDIVIDUAL_ENABLED or settings.DEBUG or not user.is_active or user.is_superuser or user.username.lower()=="demo":return None
     try:
         cfg=load_config()
         if not _allowed(user,cfg):return None
