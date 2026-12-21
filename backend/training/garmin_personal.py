@@ -1,7 +1,7 @@
 """One-owner pilot using the documented Garmin Connect Personal API.
 
 No browser/session automation, third-party accounts or multi-user API keys.
-Only summary fields are persisted; compressed downloads stay in memory.
+Summary fields are persisted normally; optional archive callback receives FIT in memory.
 """
 import json
 import re
@@ -143,7 +143,7 @@ def unpack_fit(raw):
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
         raise GarminError("Archivo Garmin incompatible o corrupto.") from None
 
-def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None):
+def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None,series_capture=None):
     """Recent window or, with days=None, every cycling page without a date filter."""
     full=days is None
     if not full and (not 1<=days<=365 or not 1<=max_pages<=50):
@@ -156,6 +156,17 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
         result["enriched"]=0
     if backfill_hr:
         result["hr_enriched"]=0
+    if series_capture is not None:
+        result.update(series_inserted=0,series_existing=0,series_failed=0)
+
+    def archive(activity, raw):
+        if series_capture is not None:
+            try:
+                status=series_capture(activity,raw)
+                result["series_"+status]+=1
+            except Exception:
+                result["series_failed"]+=1
+
     seen=set()
     offset=0
     pages=0
@@ -181,7 +192,8 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                 need_hr=backfill_hr and existing.heart_rate_summary is None
                 if need_power or need_hr:
                     try:
-                        values=decode_activity(client.download(identity))
+                        raw=client.download(identity)
+                        values=decode_activity(raw)
                     except FitImportError:
                         result["skipped"]+=1
                         continue
@@ -194,6 +206,7 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                     if need_hr:
                         Activity.objects.filter(pk=existing.pk,heart_rate_summary__isnull=True).update(heart_rate_summary=values["heart_rate_summary"])
                         result["hr_enriched"]+=1
+                    archive(existing,raw)
                 result["existing"]+=1
                 continue
             raw=client.download(identity)
@@ -228,6 +241,8 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                     result["existing"]+=1
                 else:
                     result["skipped"]+=1
+            if activity.garmin_activity_id==identity:
+                archive(activity,raw)
         if on_progress is not None:
             on_progress(dict(result))
         if not full and len(entries)<20:

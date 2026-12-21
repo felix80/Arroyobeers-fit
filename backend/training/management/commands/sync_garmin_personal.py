@@ -14,6 +14,8 @@ class Command(BaseCommand):
         parser.add_argument("--backfill-hr",action="store_true")
         parser.add_argument("--backfill-power",action="store_true")
         parser.add_argument("--max-pages",type=int,default=25)
+        parser.add_argument("--capture-series",action="store_true")
+        parser.add_argument("--consent-own-account",action="store_true")
     def record(self,status,result=None):
         try:
             record_sync_event(status,result)
@@ -22,6 +24,8 @@ class Command(BaseCommand):
     def handle(self,*args,**options):
         if settings.DEBUG:
             raise CommandError("Detén el servidor de pruebas y utiliza DJANGO_DEBUG=0 antes de sincronizar datos personales.")
+        if options["capture_series"] and not options["consent_own_account"]:
+            raise CommandError("El archivo FIT requiere consentimiento explícito de la cuenta propia.")
         # Do not overlap a console import, timer run or user-requested full history.
         queue=GarminQueue()
         with lock(queue.root,".garmin-sync.lock",blocking=False) as acquired:
@@ -44,9 +48,14 @@ class Command(BaseCommand):
             user=get_user_model().objects.get(username=cfg["username"],is_active=True,is_superuser=False)
             if user.username=="demo":
                 raise GarminError("No se guardan datos Garmin personales en la cuenta demo.")
+            series_capture=None
+            if options["capture_series"]:
+                from training.activity_series import capture, prepare_key
+                key=prepare_key(user.pk)
+                series_capture=lambda activity,raw: capture(activity,user.pk,raw,key,settings.TIME_ZONE)
             full=queue.claim(user.pk)
             client=PersonalAPI(cfg["api_key"])
-            result=sync(client,user,None if full else options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"], on_progress=progress if full else None)
+            result=sync(client,user,None if full else options["days"],options["max_pages"],options["backfill_power"],self.stdout.write if options["progress"] else None,options["backfill_hr"], on_progress=progress if full else None, **({"series_capture":series_capture} if series_capture else {}))
             if full:
                 queue.update(user.pk,"partial" if result["skipped"] else "completed",result,
                              "Algunas actividades no se pudieron importar. Pulsa Actualizar para reintentar." if result["skipped"] else None)

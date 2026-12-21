@@ -208,3 +208,14 @@ class ScientificDailyAmendment(models.Model):
         if not self._state.adding:
             raise ValueError("La adaptación aceptada no se puede modificar.")
         return super().save(*args,**kwargs)
+
+
+class ActivitySeries(models.Model):
+    """Private observed FIT evidence; never exposed in activity serializers."""
+    activity = models.OneToOneField(Activity, on_delete=models.CASCADE, related_name="observed_series")
+    version = models.PositiveSmallIntegerField(default=1, editable=False)
+    source_digest = models.CharField(max_length=64, editable=False)
+    payload = models.BinaryField(editable=False)
+    plain_bytes = models.PositiveIntegerField(editable=False)
+    stored_bytes = models.PositiveIntegerField(editable=False)
+    captured_at = models.DateTimeField(auto_now_add=True)
