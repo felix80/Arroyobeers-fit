@@ -135,7 +135,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       'past_session_outcomes_unresolved':'Resultados de sesiones anteriores sin resolver.',
       'missed_sessions_require_review':'Faltan revisar sesiones omitidas o parciales.',
       'unplanned_activity_requires_review':'Faltan revisar actividades sin vínculo.',
-      'competition_commitment_requires_review':'Falta revisión del compromiso de competición.',
+      'competition_commitment_requires_review':'La adaptación diaria queda en pausa durante la semana de carrera. La estimación semanal no crea una sesión de competición.',
       'event_phase_review_required':'Falta revisión de la fase de competición.',
       'symptoms_or_current_context_unresolved':'Falta confirmar el contexto y los síntomas de hoy.',
       'wellbeing_incomplete':'Faltan sensaciones de hoy.',
@@ -186,14 +186,14 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       })&&usedLinks.toSet().length==usedLinks.length&&adaptiveChecks.values.every((v)=>v)&&
       (decision=='maintain'||(decision=='reduce'&&reducedCap!=null&&reducedCap! >= 0&&reducedCap! <= 10080))
     );
-    final event=isChecklist?r?['event_context'] as Map?:null;
+    final event=isChecklist ? (r?['event_context'] as Map?) : null;
     final races=event?['races'] as List? ?? const [];
     final eventReady=event==null||(eventConfirmed && (eventCap??0)>0 && eventCap! <= 10080 &&
       races.every((race){
         final minutes=raceMinutes[race['id']]??0;
         return minutes>0 && minutes<=1440;
       }));
-    final basis=isPreview?r?['basis'] as Map?:null;
+    final basis=isPreview ? (r?['basis'] as Map?) : null;
     final budget=basis?['budget'] as Map?;
     final ready=eventReady&&days.isNotEmpty&&confirmedDates.length==days.length&&checks.values.every((v)=>v)&&adaptiveReady;
     const outcomeLabels={'unknown':'Sin revisar','completed':'Realizada','partial':'Parcial','skipped':'Omitida'};
@@ -505,7 +505,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             if(budget!=null)
               Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
             ExpansionTile(title:const Text('¿Por qué entrenar por sensaciones?'),children:[
-              if(basis['ftp_record']!=null)Text("FTP registrado el ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
+              if(basis['ftp_record']!=null)Text("FTP del historial del ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
+              if(basis['ftp_record']==null)const Text('Sin FTP histórico para esta fecha. El FTP del perfil se guarda por separado.'),
               if(basis['hr_record_date']!=null)Text("Umbrales de pulso registrados el ${basis['hr_record_date']}"),
               const Text('El borrador semanal solo genera pasos suaves de intensidad libre. El FTP y los umbrales registrados no fijan objetivos en el FIT.'),
               const Text('El volumen se limita según las semanas cerradas revisadas y tu disponibilidad. Se revisan tus sensaciones de hoy. El sueño de Garmin, la VFC y las predicciones individuales no ajustan este borrador.'),
