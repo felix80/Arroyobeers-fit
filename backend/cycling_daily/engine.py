@@ -54,7 +54,7 @@ def read_plan(plan,uid,today,approval):
     if iso_date(p["week_start"],"week start")!=start:raise InputError("plan must cover current week")
     cap=whole(p["weekly_cap_minutes"],"approved weekly cap")
     a=exact(approval,"owner_id plan_fingerprint approved source_status","trusted approval")
-    if owner(a["owner_id"])!=uid or a["approved"] is not True or a["source_status"] not in ("candidate_for_human_review","accepted_scientific_open_draft","accepted_scientific_easy_draft") or fp(a["plan_fingerprint"])!=digest(p):raise InputError("unapproved or changed plan")
+    if owner(a["owner_id"])!=uid or a["approved"] is not True or a["source_status"] not in ("candidate_for_human_review","accepted_scientific_open_draft","accepted_scientific_easy_draft","accepted_scientific_mixed_draft") or fp(a["plan_fingerprint"])!=digest(p):raise InputError("unapproved or changed plan")
     ss={};daily={}
     for s in arr(p["sessions"],"sessions"):
         s=exact(s,"id date minutes kind workout_fingerprint","session")
@@ -178,7 +178,7 @@ def evaluate_daily(payload,expected_user_id,*,training_owner_id,approval,store=N
     if available is None or remaining is None:block.append("availability_or_weekly_budget_unknown")
     if len(current)>1:block.append("multiple_today_sessions_require_joint_review")
     if r["today_state"]=="unknown":block.append("today_activity_state_unknown")
-    if r["recovery_mode"]=="manual" and any(v["kind"] not in EASY for v in current):block.append("manual_recovery_not_sufficient_for_hard_session")
+    if r["recovery_mode"]=="manual" and any(v["kind"] not in EASY for v in current ) and not (approval["source_status"]=="accepted_scientific_mixed_draft" and len(current)==1 and current[0]["kind"]=="hard" and reduction is not None and reduction<current[0]["minutes"]):block.append("manual_recovery_not_sufficient_for_hard_session")
     proposal=None;action="hold_for_review"
     # Priority: no candidate when symptomatic, training already done, rest or race buffer.
     if "symptoms_or_current_context_unresolved" in block:action="hold_for_safety_review"

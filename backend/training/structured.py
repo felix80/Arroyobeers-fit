@@ -168,3 +168,37 @@ def progression(user, today, kind):
         return False
     return last.rpe<=7 and any(isinstance(s,dict) and s.get("intensity")=="interval" and
                                s.get("target")=="power" for s in last.steps)
+
+
+def recommend(user, snapshot, today, planning, existing):
+    """Provisional suggestion only. Preview still requires the full review."""
+    from cycling_planner.planner import events, outline
+    result=options(snapshot,today)
+    start=today+timedelta(days=7-today.weekday())
+    week=outline(today,start,events(planning["events"]),1)["weeks"][0]
+    focus=week["focus"]
+    result["focus"]=focus
+    race=next((e for e in planning["events"] if e["id"]==week["next_primary_event_id"]),None)
+    if race:
+        result["horizon"]=f"Prueba A · {race['date']} · {week['days_from_week_end_to_primary']} días desde el domingo de la semana propuesta."
+    if result["suggested"]=="open":return result
+    mode=result["suggested"].split("/")[0]
+    wb=snapshot["wellbeing"] or {}
+    scores=[wb.get(k) or 0 for k in ("sleep","legs","motivation","stress")]
+    if min(scores)<3:
+        result["reason"]="Revisa las sensaciones de hoy antes de planificar. El borrador puede quedar bloqueado."
+    elif focus=="post_event_review":
+        result.update(suggested=mode+"/deload",reason="Descarga propuesta por la competición de la semana previa. Puedes cambiarla.")
+    elif focus in ("competition_review","taper_review"):
+        result["reason"]="Resistencia suave por proximidad de competición. Revisa el volumen y la recuperación."
+    elif scores.count(3)>=2:
+        result.update(suggested=mode+"/deload",reason="Dos o más sensaciones en el punto medio. Se propone reducir minutos como precaución.")
+    elif (mode=="power" and min(scores)>=4 and not existing and race and
+          max(planning["availability"]["daily_minutes"].values(),default=0)>=50 and
+          focus in ("development_review","specificity_review")):
+        preferred="vo2" if race["discipline"]=="mtb_other" else "threshold"
+        for kind in ([preferred,"tempo"] if focus=="specificity_review" else ["tempo"]):
+            if progression(user,today,kind):
+                result.update(suggested="power/"+kind,reason=f"Propuesta de {result['choices'][kind]} por la fase de temporada y una sesión similar completada y valorada. Requiere revisión y 50 minutos disponibles.")
+                break
+    return result

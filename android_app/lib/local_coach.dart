@@ -133,6 +133,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       'review_recovery_or_rest':'Revisar recuperación o descanso; sin sesión propuesta.',
       'review_cancel_session':'Revisar cancelación de la sesión.',
       'maintain_existing_for_review':'Mantener la sesión prevista para revisión.',
+      'replace_hard_with_recovery_for_review':'Cambiar intervalos por recuperación suave.',
       'shorten_easy_for_review':'Acortar la sesión suave para revisión.',
     };
     const dailyBlockLabels={
@@ -234,7 +235,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final children=<Widget>[
       Text('Análisis científico de entrenamiento',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Motor científico v0.28.0. El análisis utiliza tu historial registrado; permite revisar y aceptar borradores suaves de forma explícita.'),
+      const Text('Prepara la próxima semana o revisa la sesión de hoy. Solo se guardan los cambios que confirmes.'),
       if(widget.onEditProfile!=null)OutlinedButton.icon(onPressed:busy?null:widget.onEditProfile,icon:const Icon(Icons.edit),label:const Text('Configurar usuario')),
       if(setup!=null&&!canAnalyze)...[
         for(final message in setup['missing']??[])Text(message.toString()),
@@ -243,9 +244,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       ],
       if(widget.demo)const Text('Disponible con tu cuenta real.')
       else ...[
-        FilledButton.icon(key:const ValueKey('local-generate'),onPressed:busy||!canAnalyze?null:()=>analyze(),icon:const Icon(Icons.analytics_outlined),label:const Text('Analizar mi historial')),
+        FilledButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
         OutlinedButton.icon(key:const ValueKey('local-daily-adapt'),onPressed:busy?null:()=>requestReport({'action':'prepare_daily'}),icon:const Icon(Icons.event_available),label:const Text('Adaptar entrenamiento de hoy')),
-        OutlinedButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
+        OutlinedButton.icon(key:const ValueKey('local-generate'),onPressed:busy||!canAnalyze?null:()=>analyze(),icon:const Icon(Icons.analytics_outlined),label:const Text('Analizar mi historial')),
         OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
         Card(child:ExpansionTile(
           key:const ValueKey('coach-more'),
@@ -267,6 +268,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         if(isDailyAdapt&&r['status']=='review_required')...[
           Text("Fecha: ${r['as_of']} · disponibilidad: ${r['available_minutes']??'Sin indicar'} min"),
           for(final row in r['today_sessions']??[])Text("${row['title']} · ${row['minutes']} min"),
+          if((r['today_sessions'] as List? ?? []).any((s)=>['Tempo','Umbral','VO₂max'].contains(s['title'])))
+            const Text('Si necesitas reducir la sesión, en revisión manual indica un tope entre 20 minutos y un minuto menos de lo previsto, o 0 para revisar la cancelación.'),
           const Text('Confirma cada fecha cerrada solo si el historial de ese día está completo o no entrenaste.'),
           for(final day in r['days']??[])
             CheckboxListTile(key:ValueKey("daily-date-${day['date']}"),title:Text(day['date'].toString()),
@@ -327,7 +330,10 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("Duración original: ${r['change']['before']['minutes']} min · Nueva: ${r['change']['after']?['minutes']??0} min"),
             if(r['change']['action']=='cancel')const Text('Se eliminará únicamente la sesión de hoy del calendario. La referencia original quedará conservada.')
             else ...[
-              const Text('Se conservan los objetivos originales. Revisa los pasos FIT.'),
+              if(r['change']['action']=='replace')
+                const Text('Se sustituirán todos los intervalos por recuperación suave sin objetivos de intensidad. Descarga el nuevo FIT.')
+              else
+                const Text('Se conservan los objetivos originales. Revisa los pasos FIT.'),
               for(final step in r['change']['after']['steps']??[])
                   Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
             ],
@@ -444,9 +450,17 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
           for(final note in r['weekly_context']??[]) Text(note.toString()),
+          if(config?['horizon']!=null)Text(config!['horizon'].toString()),
+          if(config?['focus']!=null)Text(focuses[config!['focus']]??'Revisión semanal',style:Theme.of(context).textTheme.titleMedium),
           if(config?['reason']!=null)Text("Propuesta inicial · ${config!['reason']}"),
           if(refs.isNotEmpty)...[
-            const Text('Elige solo una referencia vigente para el sensor que usarás. Las semanas con intervalos quedan fuera de la adaptación diaria.'),
+            const Text('Elige solo una referencia vigente para el sensor que usarás. La adaptación diaria permite sustituir intervalos por recuperación.'),
+            if((r['weekly_context'] as List? ?? []).isNotEmpty && template!='open')
+              TextButton.icon(icon:const Icon(Icons.trending_down),label:const Text('Prefiero descargar tras revisar mi recuperación'),
+                onPressed:template.endsWith('/deload')?null:()=>setState((){
+                  template="${template.split('/').first}/deload";
+                  checks['efforts_reviewed']=false;
+                })),
             DropdownButton<String>(value:template,isExpanded:true,items:[
               const DropdownMenuItem(value:'open',child:Text('Esfuerzo libre')),
               for(final mode in refs.keys)

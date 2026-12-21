@@ -162,7 +162,7 @@ class ScientificAcceptanceTests(TestCase):
         self.assertFalse(ScientificPlanBaseline.objects.exists())
         self.profile.refresh_from_db();self.assertEqual(float(self.profile.weekly_hours),4)
 
-    def daily_setup(self,mode=None):
+    def daily_setup(self,mode=None,kind="easy"):
         if mode:
             from .models import FTPRecord,HRThresholdRecord
             self.profile.has_hr=self.profile.has_power=True
@@ -171,7 +171,7 @@ class ScientificAcceptanceTests(TestCase):
             HRThresholdRecord.objects.create(user=self.user,date=self.today,vt1_bpm=139,vt2_bpm=165)
         _,body=self.offer()
         if mode:
-            body["review"]["structure"]=dict(mode=mode,kind="easy",confirmed=True)
+            body["review"]["structure"]=dict(mode=mode,kind=kind,confirmed=True)
             body["offer"]=self.post(body["review"]).json()["acceptance_offer"]
         self.assertEqual(self.post(body).status_code,200)
         baseline=ScientificPlanBaseline.objects.get(user=self.user)
@@ -326,3 +326,22 @@ class ScientificAcceptanceTests(TestCase):
 
     def test_hr_daily(self):
         self.targeted_daily("hr")
+
+    def test_explicit_interval_replacement(self):
+        Activity.objects.filter(user=self.user).update(minutes=60)
+        w,review=self.daily_setup("power","tempo")
+        self.assertEqual(w.title,"Tempo")
+        self.assertFalse(self.post(review).json()["can_accept"])
+        review["reduction_cap_minutes"]=30
+        result=self.post(review).json()
+        self.assertTrue(result["can_accept"],result)
+        self.assertEqual(result["change"]["action"],"replace")
+        w.refresh_from_db()
+        self.assertEqual(w.title,"Tempo")
+        body=dict(action="accept_daily",review=review,offer=result["daily_offer"],confirm=True)
+        response=self.post(body)
+        self.assertEqual(response.status_code,200,response.json())
+        w.refresh_from_db()
+        self.assertEqual(w.title,"Recuperación suave")
+        self.assertEqual(w.minutes,30)
+        self.assertTrue(all(s["target"]=="open" for s in w.steps))

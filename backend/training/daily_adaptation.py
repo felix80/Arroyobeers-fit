@@ -15,7 +15,7 @@ from .adaptive_coach import _archive_digest
 from .local_coach import StaleDraftReview
 from .garmin_wellness import current_recovery_report
 SALT="cycling-daily-review-v1"
-KINDS={"Resistencia aeróbica suave":"endurance","Recuperación suave":"recovery"}
+KINDS={"Resistencia aeróbica suave":"endurance","Recuperación suave":"recovery","Tempo":"hard","Umbral":"hard","VO₂max":"hard"}
 FLAGS=("calendar_reviewed","other_load_reviewed","subjective_reviewed","performance_reviewed",
        "event_reviewed","missed_reviewed","unlinked_reviewed","equipment_reviewed","symptoms_none")
 WORKOUT_FIELDS=("id","date","minutes","title","description","steps")
@@ -134,7 +134,7 @@ def preview_daily(user,today,body):
     plan=state["plan"]
     native=evaluate_daily({"analysis_input":src,"plan":plan,"events":state["events"],"review":review,"recovery_review":None,"physiology_request":{}},
                           user.pk,training_owner_id=user.pk,
-                          approval={"owner_id":user.pk,"plan_fingerprint":digest(plan),"approved":True,"source_status":"accepted_scientific_easy_draft"},
+                          approval={"owner_id":user.pk,"plan_fingerprint":digest(plan),"approved":True,"source_status":"accepted_scientific_mixed_draft"},
                           store=_CurrentRecovery(user.pk,state["recovery"],today),consented=state["recovery"] is not None)
     if native["proposal"] and (native["proposal"]["kind"] not in ("endurance","recovery") or body["recovery_mode"]!="manual"):raise InputError("Unexpected candidate")
     out={"mode":"daily_adaptation_preview","status":"review_only","as_of":str(today),

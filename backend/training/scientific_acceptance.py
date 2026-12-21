@@ -76,7 +76,7 @@ def offer_draft(user,today,review,out,native_rows,existing):
     out.update(can_accept=True,plan_creation_enabled=True,acceptance_offer=signing.dumps(payload,salt=SALT),
                notice="Borrador de pasos libres. Puedes aceptarlo explícitamente para añadirlo al calendario y conservar su referencia semanal; no se guarda automáticamente.",
                expires_in_seconds=900)
-    if structured:out["notice"]="Revisa los objetivos FIT. Las semanas con intervalos quedan fuera de la adaptación diaria."
+    if structured:out["notice"]="Revisa los objetivos FIT. Los intervalos solo se pueden cambiar por recuperación o cancelar en la adaptación diaria."
     if baseline:
         out["notice"]="La semana está vacía. Al aceptar se guardará el nuevo plan y la referencia anterior quedará en el historial."
     return out

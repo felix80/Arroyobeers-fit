@@ -30,12 +30,16 @@ def _workout(row):
     return {**{k:deepcopy(row[k]) for k in FIELDS},"id":str(row["id"]),"date":str(row["date"])}
 
 
-def _easy(row,kind):
+def _check_session(row,kind):
     from .daily_adaptation import KINDS
     if set(row)!=set(FIELDS) or KINDS.get(row["title"])!=kind or type(row["minutes"]) is not int or not 20<=row["minutes"]<=180:
         raise InputError("Invalid open session")
     try:steps=validate_steps(row["steps"],row["minutes"],allow_empty=False)
     except ValidationError:raise InputError("Invalid open steps") from None
+    if kind=="hard":
+        if not any(s["intensity"]=="interval" for s in steps) or any(s["target"]!="power" for s in steps):
+            raise InputError("Invalid interval session")
+        return
     if [s["intensity"] for s in steps]!=["warmup","active" if kind=="endurance" else "recovery","cooldown"]:raise InputError("Unexpected easy steps")
     if [s["target"] for s in steps] not in (["open"]*3,["power"]*3,["open","heart_rate","open"]):raise InputError("Unexpected targets")
 
@@ -49,14 +53,18 @@ def effective_plan(baseline,today):
         c=rec.content
         if rec.date>today or not constant_time_compare(rec.content_digest,_record_hash(baseline,rec.date,c)):
             raise InputError("Invalid daily amendment")
-        if c.get("previous_plan_digest")!=_hash(plan) or c.get("action") not in ("shorten","cancel"):raise InputError("Broken daily amendment chain")
+        if c.get("previous_plan_digest")!=_hash(plan) or c.get("action") not in ("shorten","cancel","replace"):raise InputError("Broken daily amendment chain")
         before=c["before"];after=c["after"]
         old=next((r for r in plan["sessions"] if r["id"]==before["id"]),None)
         if old is None or old["date"]!=str(rec.date) or workout_hash(before)!=old["workout_fingerprint"]:raise InputError("Invalid previous daily session")
-        _easy(before,old["kind"])
-        if c["action"]=="shorten":
+        _check_session(before,old["kind"])
+        if c["action"] in ("shorten","replace"):
             if after is None or after["id"]!=old["id"] or after["date"]!=old["date"] or after["minutes"]>=old["minutes"]:raise InputError("Invalid amended session")
-            _easy(after,old["kind"])
+            if c["action"]=="replace":
+                if old["kind"]!="hard" or any(s["target"]!="open" for s in after["steps"]):raise InputError("Invalid replacement")
+                old["kind"]="recovery"
+            elif old["kind"]=="hard":raise InputError("Cannot shorten intervals")
+            _check_session(after,old["kind"])
             old.update(minutes=after["minutes"],workout_fingerprint=workout_hash(after))
         else:
             if after is not None:raise InputError("Invalid cancelled session")
@@ -75,7 +83,16 @@ def _change(state,today,review,native):
     if len(rows)!=1:return None
     row=rows[0];before=_workout(row)
     planrow=next(r for r in state["plan"]["sessions"] if r["id"]==before["id"])
-    _easy(before,planrow["kind"])
+    _check_session(before,planrow["kind"])
+    if native["action"]=="replace_hard_with_recovery_for_review":
+        proposal=native["proposal"]
+        cap=proposal["minutes_cap"]
+        if (planrow["kind"]!="hard" or proposal["session_id"]!=before["id"] or
+            review["reduction_cap_minutes"] is None or not 20<=cap<before["minutes"]):
+            raise InputError("Invalid recovery replacement")
+        after={"id":before["id"],**session(today,cap,"recovery",{"mode":"rpe_open","ftp_w":None})}
+        _check_session(after,"recovery")
+        return {"action":"replace","before":before,"after":after,"reason_codes":["explicit_interval_replacement"]}
     if native["action"]=="shorten_easy_for_review":
         p=native["proposal"]
         if p["session_id"]!=before["id"] or p["workout_fingerprint"]!=planrow["workout_fingerprint"] or p["kind"]!=planrow["kind"] or not 20<=p["minutes_cap"]<before["minutes"]:raise InputError("Unexpected reduction")
@@ -83,7 +100,7 @@ def _change(state,today,review,native):
         rebuilt["description"]=before["description"]
         rebuilt["steps"]=[dict(old,seconds=new["seconds"]) for old,new in zip(before["steps"],rebuilt["steps"])]
         after={"id":before["id"],**rebuilt}
-        _easy(after,planrow["kind"])
+        _check_session(after,planrow["kind"])
         reasons=[]
         cap=p["minutes_cap"]
         if review["reduction_cap_minutes"]==cap:reasons.append("explicit_daily_cap")
@@ -111,7 +128,7 @@ def _receipt(rec,already=False):
             "as_of":str(rec.date),"action":c["action"],"before_minutes":c["before"]["minutes"],
             "after_minutes":c["after"]["minutes"] if c["after"] else 0,"workout_id":c["before"]["id"],
             "automatic_save":False,"prescription_enabled":False,"reason_codes":c["reason_codes"],
-            "notice":"Adaptación registrada. Descarga de nuevo el FIT actualizado desde Plan si procede. No se envía al dispositivo ni se elimina un FIT ya copiado."}
+            "notice":"Adaptación registrada. Descarga de nuevo el FIT actualizado desde Calendario si procede. No se envía al dispositivo ni se elimina un FIT ya copiado."}
 
 
 def accept_daily(user,today,body):

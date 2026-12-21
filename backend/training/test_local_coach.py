@@ -307,3 +307,20 @@ class LocalCoachTests(TestCase):
         body["structure"]["kind"]="easy"
         result=structure(snapshot,today,body,basis,rows)
         self.assertEqual([w["title"]=="Recuperación suave" for w in result],[False,False,False,True])
+
+    def test_suggested_mtb_interval_and_recovery(self):
+        from .models import Competition,Wellbeing
+        self.profile.has_power=True
+        self.profile.intensity_preference="power"
+        FTPRecord.objects.create(user=self.user,date=self.today,watts=238)
+        Competition.objects.create(user=self.user,title="A",discipline="mtb",date=date(2027,1,24),priority="A")
+        check,_=self.draft_fixture()
+        self.assertEqual(check["structure_options"]["suggested"],"power/easy")
+        a=Activity.objects.get(user=self.user,title="mine")
+        Workout.objects.create(user=self.user,title="VO₂max",date=a.date,minutes=60,
+            steps=[dict(intensity="interval",target="power")],completed=True,linked_activity=a,rpe=6)
+        def suggested():
+            return self.post({"action":"prepare_draft"}).json()["structure_options"]["suggested"]
+        self.assertEqual(suggested(),"power/vo2")
+        Wellbeing.objects.filter(user=self.user).update(sleep=3,legs=3)
+        self.assertEqual(suggested(),"power/deload")
