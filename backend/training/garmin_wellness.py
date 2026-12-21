@@ -17,7 +17,7 @@ from .maintenance import private_dir,private_file
 from .garmin_queue import lock
 from .models import GarminRecoveryConsent
 
-KEY_PATH=CONFIG.parent/"garmin-recovery.key"
+KEY_PATH=getattr(settings,"GARMIN_RECOVERY_KEY_PATH",CONFIG.parent/"garmin-recovery.key")
 VERSION="garmin-wellness-app-v1"
 STREAMS={"sleep":"sleep_seconds","hrv":"overnight_hrv_ms","daily":"resting_hr_bpm"}
 
