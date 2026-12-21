@@ -283,3 +283,27 @@ class LocalCoachTests(TestCase):
         w.completed=False
         w.save()
         self.assertFalse(progression(self.user,self.today,"tempo"))
+
+    def test_preferred_sensor_and_december_week(self):
+        from .structured import options,structure
+        today=date(2026,12,22)
+        snapshot=dict(profile=dict(intensity_preference="power",has_power=True,has_hr=True),
+            competitions=[],ftp_history=[dict(date="2026-12-01",watts=238)],
+            hr_history=[dict(date="2026-12-01",vt1_bpm=139,vt2_bpm=167)])
+        self.assertEqual(options(snapshot,today)["suggested"],"power/easy")
+        snapshot["ftp_history"][0]["date"]="2026-01-01"
+        self.assertEqual(options(snapshot,today)["suggested"],"open")
+        snapshot["profile"]["intensity_preference"]="heart_rate"
+        self.assertEqual(options(snapshot,today)["suggested"],"hr/easy")
+        rows=[dict(date=str(date(2026,12,28)+timedelta(days=i)),minutes=m)
+              for i,m in [(0,40),(2,40),(5,108),(6,105)]]
+        basis={"focus":"taper_review"}
+        body=dict(structure=dict(mode="hr",kind="deload",confirmed=True))
+        result=structure(snapshot,today,body,basis,rows)
+        self.assertEqual([w["minutes"] for w in result],[30,30,81,78])
+        self.assertEqual(basis["original_minutes"],293)
+        self.assertEqual(basis["planned_minutes"],219)
+        self.assertEqual(result[0]["steps"][1]["high"],138)
+        body["structure"]["kind"]="easy"
+        result=structure(snapshot,today,body,basis,rows)
+        self.assertEqual([w["title"]=="Recuperación suave" for w in result],[False,False,False,True])

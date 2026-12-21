@@ -88,7 +88,11 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     });
     try {
       final result=await widget.request(body);
-      if(mounted)setState((){report=result;if(accepting){reviewForAcceptance=null;acceptanceConfirmed=false;}});
+      if(mounted)setState((){report=result;
+        if(result['structure_options'] is Map){
+          template=result['structure_options']['suggested']??'open';
+        }
+        if(accepting){reviewForAcceptance=null;acceptanceConfirmed=false;}});
     } catch(e) {
       if(mounted)setState(()=>error=e.toString());
     } finally {
@@ -440,6 +444,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
           for(final note in r['weekly_context']??[]) Text(note.toString()),
+          if(config?['reason']!=null)Text("Propuesta inicial · ${config!['reason']}"),
           if(refs.isNotEmpty)...[
             const Text('Elige solo una referencia vigente para el sensor que usarás. Los objetivos FIT desactivan la adaptación diaria de esta semana.'),
             DropdownButton<String>(value:template,isExpanded:true,items:[
@@ -521,6 +526,13 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if(basis!=null)...[
             if(budget!=null)
               Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
+            if(targeted)...[
+              Text("${basis['target_mode']=='power'?'Potencia':'Pulso'} · ${focuses[basis['focus']]??'Semana revisada'}"),
+              if(basis['explanation']!=null)Text(basis['explanation']),
+              if(basis['original_minutes']!=null&&basis['original_minutes']!=r['draft_minutes'])
+                Text("Antes del ajuste · ${basis['original_minutes']} min. Después · ${r['draft_minutes']} min."),
+              if(basis['target_mode']=='hr')const Text('El FIT usa 30 ppm como mínimo técnico. Solo importa el límite superior.'),
+            ],
             if(!targeted)ExpansionTile(title:const Text('¿Por qué entrenar por sensaciones?'),children:[
               if(basis['ftp_record']!=null)Text("FTP del historial del ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
               if(basis['ftp_record']==null)const Text('Sin FTP histórico para esta fecha. El FTP del perfil se guarda por separado.'),
@@ -534,7 +546,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text("${row['minutes']} min · ${row['description']}"),
                 for(final step in row['steps']??[])
-                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${['power','heart_rate'].contains(step['target']) ? " · ${step['low']}–${step['high']} ${step['target']=='power'?'W':'ppm'}" : ''}"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
               ]))),
           if(r['can_accept']==true&&reviewForAcceptance!=null)...[
             if(r['replanning']==true)

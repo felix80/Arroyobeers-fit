@@ -18,7 +18,21 @@ def options(snapshot, today):
             references[channel]={k:v for k,v in row.items() if k!="user_id"}
     if "power" in references:
         choices.update(tempo="Tempo", threshold="Umbral", vo2="VO₂max")
-    return {"choices":choices,"references":references}
+    preference=profile.get("intensity_preference")
+    mode={"power":"power","heart_rate":"hr"}.get(preference)
+    reason="Esfuerzo libre según tu preferencia." if preference=="rpe" else "Sin preferencia de intensidad. Puedes elegir un sensor disponible."
+    selected="open"
+    if mode:
+        label="potencia" if mode=="power" else "pulso"
+        if mode in references:
+            selected=mode+"/easy"
+            reason=f"Resistencia por {label} según tu perfil. La descarga solo se aplica si la eliges."
+        elif not profile.get("has_"+mode):
+            reason=f"Activa el sensor de {label} en tu perfil si lo utilizas."
+        else:
+            name="un FTP histórico" if mode=="power" else "umbrales históricos de pulso"
+            reason=f"Falta {name} con fecha válida hasta el domingo propuesto (máximo 180 días). Se mantiene el esfuerzo libre."
+    return {"choices":choices,"references":references,"suggested":selected,"reason":reason}
 
 
 def structure(snapshot, today, review, basis, rows, user=None):
@@ -47,17 +61,28 @@ def structure(snapshot, today, review, basis, rows, user=None):
         # Place sustained work on a long day, shorter repeats on a suitable weekday.
         if race["discipline"]=="mtb" and kind=="vo2":
             selected=min(candidates,key=lambda r:r["minutes"])
-    for row in rows:
+    original=sum(r["minutes"] for r in rows)
+    longest=max(rows,key=lambda r:r["minutes"])
+    for index,row in enumerate(rows):
         minutes=row["minutes"]
         recovery=kind=="deload" or focus=="post_event_review"
+        previous=rows[index-1] if index else None
+        consecutive=previous and date.fromisoformat(row["date"])-date.fromisoformat(previous["date"])==timedelta(days=1)
+        after_load=bool(consecutive and row is not selected and
+                        (previous is selected or previous is longest and previous["minutes"]>=90))
+        recovery=recovery or after_load
         if kind=="deload":minutes=max(20,minutes*3//4)
         target={"mode":"power" if mode=="power" else "rpe_open","ftp_w":ref.get("watts")}
         item=session(date.fromisoformat(row["date"]),minutes,"recovery" if recovery else "endurance",target)
+        item["description"]=("Día suave tras la sesión anterior." if after_load else
+            "Recuperación tras la competición." if focus=="post_event_review" else
+            "Descarga elegida al preparar la semana." if recovery else
+            "Salida principal a ritmo de conversación." if row is longest else "Rodaje cómodo y regular.")
         if mode=="hr":
             ceiling=ref["vt1_bpm"]-1
             if ceiling<=30:raise InputError("Umbral no utilizable")
             item["steps"][1].update(target="heart_rate",low=30,high=ceiling)
-            item["description"]+=f" Mantén el pulso por debajo de {ceiling+1} ppm. 30 ppm es el mínimo técnico del archivo."
+            item["description"]+=" Mantén el pulso por debajo del primer umbral."
         if row is selected:
             duration,lo,hi=BLOCKS[kind]
             watts=ref["watts"]
@@ -79,11 +104,17 @@ def structure(snapshot, today, review, basis, rows, user=None):
             item.update(title=available["choices"][kind],steps=steps,
                         description=f"{repeats} bloque(s) de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
             item["description"]+=(" Plantilla completa tras sesión enlazada y valorada." if full else " Versión reducida. Falta una sesión comparable completada y valorada con esfuerzo de 1 a 7 en los últimos 28 días.")
-        if race:
+        if race and row is longest:
             item["description"]+=" "+course(race)
             item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
         out.append(item)
-    basis.update(target_mode=mode,template=kind)
+    total=sum(r["minutes"] for r in out)
+    reason=("Descarga seleccionada. Se reduce cada sesión un 25 % con redondeo hacia abajo y mínimo de 20 min." if kind=="deload" else
+            "Recuperación por competición reciente." if focus=="post_event_review" else
+            "Una sesión de intervalos y el resto de intensidad suave." if hard else
+            "Resistencia suave. Se reserva recuperación después de la salida principal si dura al menos 90 min y entrenas al día siguiente.")
+    basis.update(target_mode=mode,template=kind,original_minutes=original,explanation=reason,
+                 planned_minutes=total)
     return out
 
 
