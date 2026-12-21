@@ -300,9 +300,9 @@ class LocalCoachTests(TestCase):
         basis={"focus":"taper_review"}
         body=dict(structure=dict(mode="hr",kind="deload",confirmed=True))
         result=structure(snapshot,today,body,basis,rows)
-        self.assertEqual([w["minutes"] for w in result],[30,30,81,78])
+        self.assertEqual([w["minutes"] for w in result],[30,30,45,45])
         self.assertEqual(basis["original_minutes"],293)
-        self.assertEqual(basis["planned_minutes"],219)
+        self.assertEqual(basis["planned_minutes"],150)
         self.assertEqual(result[0]["steps"][1]["high"],138)
         body["structure"]["kind"]="easy"
         result=structure(snapshot,today,body,basis,rows)
@@ -324,3 +324,28 @@ class LocalCoachTests(TestCase):
         self.assertEqual(suggested(),"power/vo2")
         Wellbeing.objects.filter(user=self.user).update(sleep=3,legs=3)
         self.assertEqual(suggested(),"power/deload")
+
+    def test_confirm_profile_only_for_easy_and_secondary_race(self):
+        from .models import Competition
+        self.profile.ftp=238
+        self.profile.has_power=True
+        self.profile.intensity_preference="power"
+        Competition.objects.create(user=self.user,title="Race1",date=date(2027,1,24),
+            discipline="mtb",distance_km=60,elevation_m=1000,priority="B")
+        check,body=self.draft_fixture()
+        options=check["structure_options"]
+        self.assertIn("Secundaria",options["horizon"])
+        self.assertEqual(options["suggested"],"power/easy")
+        self.assertEqual(options["references"]["power"]["source"],"profile")
+        self.assertNotIn("tempo",options["choices"])
+        body["structure"]=dict(mode="power",kind="tempo",confirmed=True)
+        self.assertEqual(self.post(body).status_code,400)
+        body["structure"]["kind"]="easy"
+        result=self.post(body).json()
+        self.assertTrue(result["can_accept"],result)
+        self.assertEqual(result["sessions"][0]["steps"][1]["low"],131)
+        self.assertIn("1000",str(result["sessions"]))
+        self.assertFalse(FTPRecord.objects.exists())
+        self.profile.ftp=250
+        self.profile.save()
+        self.assertEqual(self.post(body).status_code,409)

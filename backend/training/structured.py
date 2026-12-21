@@ -18,6 +18,8 @@ def options(snapshot, today):
             references[channel]={k:v for k,v in row.items() if k!="user_id"}
     if "power" in references:
         choices.update(tempo="Tempo", threshold="Umbral", vo2="VO₂max")
+    elif profile.get("has_power") is True and type(profile.get("ftp")) is int and 40<=profile["ftp"]<=700:
+        references["power"]={"watts":profile["ftp"],"source":"profile","date":None}
     preference=profile.get("intensity_preference")
     mode={"power":"power","heart_rate":"hr"}.get(preference)
     reason="Esfuerzo libre según tu preferencia." if preference=="rpe" else "Sin preferencia de intensidad. Puedes elegir un sensor disponible."
@@ -32,6 +34,8 @@ def options(snapshot, today):
         else:
             name="un FTP histórico" if mode=="power" else "umbrales históricos de pulso"
             reason=f"Falta {name} con fecha válida hasta el domingo propuesto (máximo 180 días). Se mantiene el esfuerzo libre."
+    if references.get("power",{}).get("source")=="profile":
+        reason+=f" FTP del perfil · {profile['ftp']} W. Confirma su vigencia para esta semana. Para intervalos se requiere un FTP histórico vigente."
     return {"choices":choices,"references":references,"suggested":selected,"reason":reason}
 
 
@@ -55,7 +59,7 @@ def structure(snapshot, today, review, basis, rows, user=None):
     if hard and not candidates:
         raise InputError("Falta una sesión de 50 minutos")
     selected=max(candidates,key=lambda r:r["minutes"]) if hard else None
-    race=min((e for e in snapshot["competitions"] if e["date"]>=rows[0]["date"] and e["priority"]=="A"),key=lambda e:e["date"],default=None)
+    race=upcoming(snapshot,today)
     out=[]
     if hard and race and focus=="specificity_review":
         # Place sustained work on a long day, shorter repeats on a suitable weekday.
@@ -63,6 +67,7 @@ def structure(snapshot, today, review, basis, rows, user=None):
             selected=min(candidates,key=lambda r:r["minutes"])
     original=sum(r["minutes"] for r in rows)
     longest=max(rows,key=lambda r:r["minutes"])
+    capped=False
     for index,row in enumerate(rows):
         minutes=row["minutes"]
         recovery=kind=="deload" or focus=="post_event_review"
@@ -72,6 +77,9 @@ def structure(snapshot, today, review, basis, rows, user=None):
                         (previous is selected or previous is longest and previous["minutes"]>=90))
         recovery=recovery or after_load
         if kind=="deload":minutes=max(20,minutes*3//4)
+        if recovery and minutes>45:
+            minutes=45
+            capped=True
         target={"mode":"power" if mode=="power" else "rpe_open","ftp_w":ref.get("watts")}
         item=session(date.fromisoformat(row["date"]),minutes,"recovery" if recovery else "endurance",target)
         item["description"]=("Día suave tras la sesión anterior." if after_load else
@@ -113,9 +121,23 @@ def structure(snapshot, today, review, basis, rows, user=None):
             "Recuperación por competición reciente." if focus=="post_event_review" else
             "Una sesión de intervalos y el resto de intensidad suave." if hard else
             "Resistencia suave. Se reserva recuperación después de la salida principal si dura al menos 90 min y entrenas al día siguiente.")
+    if capped:
+        reason+=" Se limita la recuperación a 45 min por sesión y no se redistribuye el tiempo restante."
+    budget=basis.get("budget") or {}
+    if "baseline_minutes" in budget:
+        weekly=round(float((snapshot.get("profile") or {}).get("weekly_hours",0))*60)
+        reason+=f" Disponibilidad · {weekly} min. Menor volumen de las semanas cerradas revisadas · {budget['baseline_minutes']} min."
+    if ref.get("source")=="profile":
+        reason+=f" FTP del perfil · {ref['watts']} W, solo para este borrador."
     basis.update(target_mode=mode,template=kind,original_minutes=original,explanation=reason,
                  planned_minutes=total)
     return out
+
+
+def upcoming(snapshot,today):
+    start=today+timedelta(days=7-today.weekday())
+    return min((e for e in snapshot["competitions"] if e["date"]>=str(start) and e["priority"] in ("A","B")),
+               key=lambda e:(e["date"],e["priority"]),default=None)
 
 
 def course(race):
@@ -181,6 +203,12 @@ def recommend(user, snapshot, today, planning, existing):
     race=next((e for e in planning["events"] if e["id"]==week["next_primary_event_id"]),None)
     if race:
         result["horizon"]=f"Prueba A · {race['date']} · {week['days_from_week_end_to_primary']} días desde el domingo de la semana propuesta."
+    near=upcoming(snapshot,today)
+    if near and near["priority"]=="B":
+        label={"mtb":"MTB","road":"Carretera"}.get(near["discipline"],near["discipline"])
+        result["horizon"]=(f"Secundaria · {near['date']} · {label} · {near['distance_km'] or '—'} km · {near['elevation_m'] or '—'} m. "
+                           "Orienta el recorrido de la salida principal. La fase se calcula con las pruebas A y las competiciones inmediatas. "
+                           +result.get("horizon",""))
     if result["suggested"]=="open":return result
     mode=result["suggested"].split("/")[0]
     wb=snapshot["wellbeing"] or {}
@@ -198,7 +226,9 @@ def recommend(user, snapshot, today, planning, existing):
           focus in ("development_review","specificity_review")):
         preferred="vo2" if race["discipline"]=="mtb_other" else "threshold"
         for kind in ([preferred,"tempo"] if focus=="specificity_review" else ["tempo"]):
-            if progression(user,today,kind):
+            if kind in result["choices"] and progression(user,today,kind):
                 result.update(suggested="power/"+kind,reason=f"Propuesta de {result['choices'][kind]} por la fase de temporada y una sesión similar completada y valorada. Requiere revisión y 50 minutos disponibles.")
                 break
+    if result["references"].get("power",{}).get("source")=="profile" and "FTP del perfil" not in result["reason"]:
+        result["reason"]+=" Confirma la vigencia del FTP del perfil antes de usar potencia."
     return result

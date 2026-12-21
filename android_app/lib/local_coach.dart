@@ -470,7 +470,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               for(final mode in refs.keys)
                 for(final entry in (config!['choices'] as Map).entries)
                   if(['easy','deload'].contains(entry.key)||(mode=='power'&&!isAdaptive&&event==null))
-                    DropdownMenuItem(value:'$mode/${entry.key}',child:Text("${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']}")),
+                    DropdownMenuItem(value:'$mode/${entry.key}',child:Text("${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']??'Perfil'}")),
             ],onChanged:(v)=>setState((){template=v??'open';checks['efforts_reviewed']=false;})),
             if(template!='open')const Text('Confirma que la referencia y el esfuerzo son adecuados al revisar los esfuerzos recientes. Los intervalos requieren una sesión de 50 min, semana sin sesiones previas y todas las sensaciones de 4 o 5.'),
           ],
