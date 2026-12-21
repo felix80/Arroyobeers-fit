@@ -24,7 +24,7 @@ def _digest(value):
     except (ValueError,TypeError,OverflowError):raise InputError("Datos inválidos") from None
 
 
-def _validated_rows(rows,week):
+def _validated_rows(rows,week,structured=False):
     if not isinstance(rows,list) or not 1<=len(rows)<=5:raise InputError("Borrador no válido")
     dates=set();out=[]
     for row in rows:
@@ -39,7 +39,7 @@ def _validated_rows(rows,week):
             raise InputError("Texto no válido")
         try:steps=validate_steps(row["steps"],row["minutes"],allow_empty=False)
         except ValidationError:raise InputError("Pasos FIT no válidos") from None
-        if any(s["target"]!="open" or s["low"] is not None or s["high"] is not None or s["intensity"] not in ("warmup","active","recovery","cooldown") for s in steps):
+        if not structured and any(s["target"]!="open" or s["low"] is not None or s["high"] is not None or s["intensity"] not in ("warmup","active","recovery","cooldown") for s in steps):
             raise InputError("Objetivo no autorizado")
         out.append({**row,"steps":steps})
     return sorted(out,key=lambda r:r["date"])
@@ -48,7 +48,14 @@ def _validated_rows(rows,week):
 def offer_draft(user,today,review,out,native_rows,existing):
     """Expose exactly the validated soft timed steps and an expiring offer."""
     week=_week(today)
-    rows=_validated_rows(native_rows,week)
+    structured="structure" in review
+    if structured:
+        from .structured import structure
+        from garmin_bridge.django_source import snapshot_from_models
+        from . import models
+        native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows)
+        out["draft_minutes"]=sum(r["minutes"] for r in native_rows)
+    rows=_validated_rows(native_rows,week,structured)
     out["sessions"]=rows
     out["can_accept"]=False
     if len(existing)+len(rows)>100 or any(r["completed"] or r["actual_minutes"] is not None or not 1<=r["minutes"]<=1440 for r in existing):
@@ -69,6 +76,7 @@ def offer_draft(user,today,review,out,native_rows,existing):
     out.update(can_accept=True,plan_creation_enabled=True,acceptance_offer=signing.dumps(payload,salt=SALT),
                notice="Borrador de pasos libres. Puedes aceptarlo explícitamente para añadirlo al calendario y conservar su referencia semanal; no se guarda automáticamente.",
                expires_in_seconds=900)
+    if structured:out["notice"]="Revisa los objetivos FIT. La adaptación diaria de estas sesiones estructuradas queda desactivada."
     if baseline:
         out["notice"]="La semana está vacía. Al aceptar se guardará el nuevo plan y la referencia anterior quedará en el historial."
     return out
@@ -119,7 +127,7 @@ def accept_scientific_draft(user,today,body):
             result=(preview_draft if review["action"]=="preview_draft" else preview_adaptation)(user,today,review)
             if result["status"]!="draft_for_human_review" or not result.get("can_accept"):
                 raise StaleDraftReview("Ya no se cumplen los requisitos")
-            rows=_validated_rows(result["sessions"],week)
+            rows=_validated_rows(result["sessions"],week,"structure" in review)
             if not constant_time_compare(signed.get("draft_digest",""),_digest(rows)):
                 raise StaleDraftReview("Borrador modificado")
             dates=[date.fromisoformat(r["date"]) for r in rows]
@@ -145,7 +153,7 @@ def accept_scientific_draft(user,today,body):
             content=_baseline_contents(planning,existing)
             content.update(accepted_offer_digest=acceptance_digest,accepted_workout_ids=created,source="scientific_draft")
             from .daily_adaptation import archive_daily_plan
-            daily_plan=archive_daily_plan(user,week,existing,created,acceptance_digest)
+            daily_plan=None if "structure" in review else archive_daily_plan(user,week,existing,created,acceptance_digest)
             if daily_plan is not None:content["daily_plan"]=daily_plan
             if existing_baseline:
                 if before or ScientificPlanBaseline.objects.filter(pk=existing_baseline.pk,user=user,

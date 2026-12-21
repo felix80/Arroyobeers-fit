@@ -9,6 +9,7 @@ from django.utils.crypto import constant_time_compare
 from cycling_engine import InputError
 from cycling_adaptive import replan_native
 from cycling_adaptive.adaptive import closed_week,digest
+from .structured import options
 from .weekly_review import draft_basis
 from .local_coach import (VERSION,StaleDraftReview,planning_inputs,review_checklist,
                           apply_review,_review_fingerprint,BLOCKER_LABELS)
@@ -153,13 +154,14 @@ def prepare_adaptation(user,today):
     ticket=_token({"uid":user.pk,"date":today.isoformat(),"archive":previous.pk,"archive_digest":previous.content_digest,
                   "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},ADAPT_SALT)
     result=review_checklist(planning,context,report,existing,today)
-    result.update(mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
+    result.update(structure_options=options(snapshot,today),mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
                   previous_sessions=previous.content["sessions"],observed_activities=_observed(snapshot,today))
     return result
 
 
 def preview_adaptation(user,today,body):
     keys={"action","ticket","confirmed_dates","session_outcomes","decision","reviewed_cap_minutes",*FLAGS,*ADAPT_FLAGS}
+    if "structure" in body:keys.add("structure")
     if "event_review" in body:keys.add("event_review")
     if set(body)!=keys or body["action"]!="preview_adaptation":raise InputError("Solicitud inválida")
     ticket=_read_ticket(body["ticket"],ADAPT_SALT,user,today)

@@ -42,6 +42,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   String todayState='unknown',loadState='unknown',recoveryMode='garmin',dailyCap='';
   String decision='unknown';
   int? reducedCap;
+  String template='open';
   int? eventCap;
   bool eventConfirmed=false;
   final raceMinutes=<String,int>{};
@@ -79,7 +80,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       reviewForAcceptance=previewing?Map<String,dynamic>.from(body):null;
       confirmedDates.clear();
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
-      eventConfirmed=false;eventCap=null;raceMinutes.clear();
+      template='open';eventConfirmed=false;eventCap=null;raceMinutes.clear();
       for(final key in adaptiveChecks.keys){adaptiveChecks[key]=false;}
       for(final key in checks.keys){checks[key]=false;}
       for(final key in dailyChecks.keys){dailyChecks[key]=false;}
@@ -169,7 +170,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final dates=(r?['calendar_dates'] as List?)?.whereType<String>().toList()??<String>[];
     final calendarDay=dates.isEmpty?null:DateTime.tryParse(dates.first);
     final acceptedWeek=isAccepted?calendarDay??DateTime.tryParse(r?['week_start']?.toString()??''):null;
-    const stepLabels={'warmup':'Calentamiento','active':'Tramo suave','recovery':'Recuperación suave','cooldown':'Vuelta a la calma'};
+    const stepLabels={'interval':'Intervalo','warmup':'Calentamiento','active':'Tramo suave','recovery':'Recuperación suave','cooldown':'Vuelta a la calma'};
     final isAdaptive=r?['mode']=='adaptive_checklist'&&r?['status']=='review_required';
     final isChecklist=r?['mode']=='draft_checklist'||isAdaptive;
     final isAdaptivePreview=r?['mode']=='adaptive_preview';
@@ -186,6 +187,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       })&&usedLinks.toSet().length==usedLinks.length&&adaptiveChecks.values.every((v)=>v)&&
       (decision=='maintain'||(decision=='reduce'&&reducedCap!=null&&reducedCap! >= 0&&reducedCap! <= 10080))
     );
+    final config=r?['structure_options'] as Map?;
+    final refs=config?['references'] as Map? ?? {};
+    final targeted=r?['basis']?['target_mode']=='power'||r?['basis']?['target_mode']=='hr';
     final event=isChecklist ? (r?['event_context'] as Map?) : null;
     final races=event?['races'] as List? ?? const [];
     final eventReady=event==null||(eventConfirmed && (eventCap??0)>0 && eventCap! <= 10080 &&
@@ -435,6 +439,17 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if((r['competitions'] as List? ?? []).isEmpty)const Text('Ninguna registrada.'),
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
+          if(refs.isNotEmpty)...[
+            const Text('Elige solo una referencia vigente para el sensor que usarás. Los objetivos FIT desactivan la adaptación diaria de esta semana.'),
+            DropdownButton<String>(value:template,isExpanded:true,items:[
+              const DropdownMenuItem(value:'open',child:Text('Esfuerzo libre')),
+              for(final mode in refs.keys)
+                for(final entry in (config!['choices'] as Map).entries)
+                  if(['easy','deload'].contains(entry.key)||(mode=='power'&&!isAdaptive&&event==null))
+                    DropdownMenuItem(value:'$mode/${entry.key}',child:Text("${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']}")),
+            ],onChanged:(v)=>setState((){template=v??'open';checks['efforts_reviewed']=false;})),
+            if(template!='open')const Text('Confirma que la referencia y el esfuerzo son adecuados al revisar los esfuerzos recientes. Los intervalos requieren una sesión de 50 min, semana sin sesiones previas y todas las sensaciones de 4 o 5.'),
+          ],
           if(event!=null)...[
             Text("${focuses[event['focus']]} · ${event['week_start']} — ${event['week_end']}",style:Theme.of(context).textTheme.titleMedium),
             const Text('Indica minutos completos para esta revisión. Incluye las carreras y las sesiones ya previstas en el límite semanal. El entrenador puede reducirlo.'),
@@ -485,6 +500,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               decoration:const InputDecoration(labelText:'Límite semanal revisado (min)'),onChanged:(v)=>setState(()=>reducedCap=int.tryParse(v))),
           ],
           FilledButton(key:const ValueKey('local-preview'),onPressed:ready?()=>requestReport({
+            if(template!='open')'structure':{'mode':template.split('/').first,'kind':template.split('/').last,'confirmed':true},
             if(event!=null)'event_review':{'confirmed':eventConfirmed,'cap_minutes':eventCap,'race_minutes':Map<String,int>.of(raceMinutes)},
             'action':isAdaptive?'preview_adaptation':'preview_draft','ticket':r['ticket'],'confirmed_dates':confirmedDates.toList(),...checks,
             if(isAdaptive)...{
@@ -504,7 +520,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if(basis!=null)...[
             if(budget!=null)
               Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
-            ExpansionTile(title:const Text('¿Por qué entrenar por sensaciones?'),children:[
+            if(!targeted)ExpansionTile(title:const Text('¿Por qué entrenar por sensaciones?'),children:[
               if(basis['ftp_record']!=null)Text("FTP del historial del ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
               if(basis['ftp_record']==null)const Text('Sin FTP histórico para esta fecha. El FTP del perfil se guarda por separado.'),
               if(basis['hr_record_date']!=null)Text("Umbrales de pulso registrados el ${basis['hr_record_date']}"),
@@ -517,13 +533,13 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text("${row['minutes']} min · ${row['description']}"),
                 for(final step in row['steps']??[])
-                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${['power','heart_rate'].contains(step['target']) ? " · ${step['low']}–${step['high']} ${step['target']=='power'?'W':'ppm'}" : ''}"),
               ]))),
           if(r['can_accept']==true&&reviewForAcceptance!=null)...[
             if(r['replanning']==true)
               const Text('La semana está vacía. Se conservará la referencia anterior en el historial.')
             else
-              const Text('La aceptación añade estas sesiones de intensidad libre a Calendario y conserva una referencia de toda la semana. No sustituye sesiones existentes ni envía archivos automáticamente.'),
+              const Text('La aceptación añade estas sesiones a Calendario y conserva una referencia de toda la semana. No sustituye sesiones existentes ni envía archivos automáticamente.'),
             CheckboxListTile(key:const ValueKey('accept-confirm'),title:const Text('He revisado los pasos y confirmo guardar el borrador y la referencia semanal.'),
               value:acceptanceConfirmed,onChanged:busy?null:(v)=>setState(()=>acceptanceConfirmed=v==true)),
             FilledButton(key:const ValueKey('accept-submit'),onPressed:busy||!acceptanceConfirmed?null:()=>requestReport({

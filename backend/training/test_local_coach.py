@@ -222,3 +222,23 @@ class LocalCoachTests(TestCase):
         self.assertTrue(all(w["title"]=="Recuperación suave" for w in self.post(body).json()["sessions"]))
         body["symptoms_none"]=False
         self.assertIn("current_symptoms_not_cleared",self.post(body).json()["blockers"])
+
+    def test_selected_targets(self):
+        from .models import HRThresholdRecord
+        self.profile.has_power=self.profile.has_hr=True
+        FTPRecord.objects.create(user=self.user,date=self.today,watts=238)
+        HRThresholdRecord.objects.create(user=self.user,date=self.today,vt1_bpm=135,vt2_bpm=165)
+        _,body=self.draft_fixture()
+        Activity.objects.filter(user=self.user).update(minutes=65)
+        body["ticket"]=self.post({"action":"prepare_draft"}).json()["ticket"]
+        for mode,kind in [("hr","easy"),("power","tempo"),("power","threshold"),("power","vo2"),("power","deload")]:
+            body["structure"]=dict(mode=mode,kind=kind,confirmed=True)
+            data=self.post(body).json()
+            self.assertTrue(data["can_accept"],data)
+            self.assertEqual(data["basis"]["target_mode"],mode)
+            for w in data["sessions"]:
+                self.assertEqual(sum(s["seconds"] for s in w["steps"]),w["minutes"]*60)
+                if mode=="hr":self.assertEqual(w["steps"][1]["high"],134)
+        accept=dict(action="accept_scientific_draft",offer=data["acceptance_offer"],review=body,confirm=True)
+        self.assertEqual(self.post(accept).status_code,200)
+        self.assertEqual(Workout.objects.first().steps[0]["low"],107)
