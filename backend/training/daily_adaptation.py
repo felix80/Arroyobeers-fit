@@ -44,7 +44,7 @@ def _state(user,today):
     start=today-timedelta(days=today.weekday())
     baseline=models.ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=start).first()
     if baseline is None or baseline.content.get("source")!="scientific_draft" or not baseline.content.get("daily_plan"):
-        return None,"No existe una referencia diaria prospectiva de sesiones científicas libres para esta semana."
+        return None,"No existe una referencia diaria prospectiva de sesiones suaves compatibles para esta semana."
     if baseline.captured_on>=start or not constant_time_compare(baseline.content_digest,
                     _archive_digest(user.pk,start,baseline.captured_on,baseline.content)):
         return None,"La referencia semanal no es válida."
@@ -134,7 +134,7 @@ def preview_daily(user,today,body):
     plan=state["plan"]
     native=evaluate_daily({"analysis_input":src,"plan":plan,"events":state["events"],"review":review,"recovery_review":None,"physiology_request":{}},
                           user.pk,training_owner_id=user.pk,
-                          approval={"owner_id":user.pk,"plan_fingerprint":digest(plan),"approved":True,"source_status":"accepted_scientific_open_draft"},
+                          approval={"owner_id":user.pk,"plan_fingerprint":digest(plan),"approved":True,"source_status":"accepted_scientific_easy_draft"},
                           store=_CurrentRecovery(user.pk,state["recovery"],today),consented=state["recovery"] is not None)
     if native["proposal"] and (native["proposal"]["kind"] not in ("endurance","recovery") or body["recovery_mode"]!="manual"):raise InputError("Unexpected candidate")
     out={"mode":"daily_adaptation_preview","status":"review_only","as_of":str(today),

@@ -76,7 +76,7 @@ def offer_draft(user,today,review,out,native_rows,existing):
     out.update(can_accept=True,plan_creation_enabled=True,acceptance_offer=signing.dumps(payload,salt=SALT),
                notice="Borrador de pasos libres. Puedes aceptarlo explícitamente para añadirlo al calendario y conservar su referencia semanal; no se guarda automáticamente.",
                expires_in_seconds=900)
-    if structured:out["notice"]="Revisa los objetivos FIT. La adaptación diaria de estas sesiones estructuradas queda desactivada."
+    if structured:out["notice"]="Revisa los objetivos FIT. Las semanas con intervalos quedan fuera de la adaptación diaria."
     if baseline:
         out["notice"]="La semana está vacía. Al aceptar se guardará el nuevo plan y la referencia anterior quedará en el historial."
     return out
@@ -153,7 +153,7 @@ def accept_scientific_draft(user,today,body):
             content=_baseline_contents(planning,existing)
             content.update(accepted_offer_digest=acceptance_digest,accepted_workout_ids=created,source="scientific_draft")
             from .daily_adaptation import archive_daily_plan
-            daily_plan=None if "structure" in review else archive_daily_plan(user,week,existing,created,acceptance_digest)
+            daily_plan=archive_daily_plan(user,week,existing,created,acceptance_digest)
             if daily_plan is not None:content["daily_plan"]=daily_plan
             if existing_baseline:
                 if before or ScientificPlanBaseline.objects.filter(pk=existing_baseline.pk,user=user,

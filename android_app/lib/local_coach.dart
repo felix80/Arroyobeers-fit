@@ -327,9 +327,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("Duración original: ${r['change']['before']['minutes']} min · Nueva: ${r['change']['after']?['minutes']??0} min"),
             if(r['change']['action']=='cancel')const Text('Se eliminará únicamente la sesión de hoy del calendario. La referencia original quedará conservada.')
             else ...[
-              const Text('Pasos FIT actualizados, sin objetivos numéricos:'),
+              const Text('Se conservan los objetivos originales. Revisa los pasos FIT.'),
               for(final step in r['change']['after']['steps']??[])
-                Text("${stepLabels[step['intensity']]??'Paso libre'} · ${step['seconds']} s"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
             ],
             const Text('Si ya has copiado el FIT al dispositivo, debes retirar el anterior y descargar el nuevo desde Calendario.'),
             CheckboxListTile(key:const ValueKey('daily-accept-confirm'),title:const Text('Confirmo guardar esta adaptación de hoy.'),
@@ -446,7 +446,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           for(final note in r['weekly_context']??[]) Text(note.toString()),
           if(config?['reason']!=null)Text("Propuesta inicial · ${config!['reason']}"),
           if(refs.isNotEmpty)...[
-            const Text('Elige solo una referencia vigente para el sensor que usarás. Los objetivos FIT desactivan la adaptación diaria de esta semana.'),
+            const Text('Elige solo una referencia vigente para el sensor que usarás. Las semanas con intervalos quedan fuera de la adaptación diaria.'),
             DropdownButton<String>(value:template,isExpanded:true,items:[
               const DropdownMenuItem(value:'open',child:Text('Esfuerzo libre')),
               for(final mode in refs.keys)

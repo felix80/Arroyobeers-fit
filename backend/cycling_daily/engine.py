@@ -54,7 +54,7 @@ def read_plan(plan,uid,today,approval):
     if iso_date(p["week_start"],"week start")!=start:raise InputError("plan must cover current week")
     cap=whole(p["weekly_cap_minutes"],"approved weekly cap")
     a=exact(approval,"owner_id plan_fingerprint approved source_status","trusted approval")
-    if owner(a["owner_id"])!=uid or a["approved"] is not True or a["source_status"] not in ("candidate_for_human_review","accepted_scientific_open_draft") or fp(a["plan_fingerprint"])!=digest(p):raise InputError("unapproved or changed plan")
+    if owner(a["owner_id"])!=uid or a["approved"] is not True or a["source_status"] not in ("candidate_for_human_review","accepted_scientific_open_draft","accepted_scientific_easy_draft") or fp(a["plan_fingerprint"])!=digest(p):raise InputError("unapproved or changed plan")
     ss={};daily={}
     for s in arr(p["sessions"],"sessions"):
         s=exact(s,"id date minutes kind workout_fingerprint","session")
@@ -64,7 +64,7 @@ def read_plan(plan,uid,today,approval):
         fp(s["workout_fingerprint"]);whole(s["minutes"],"minutes",1,1440)
         ss[sid]=s;daily[d]=daily.get(d,0)+s["minutes"]
     if len(ss)>100 or any(v>1440 for v in daily.values()) or sum(daily.values())>cap:raise InputError("approved plan exceeds cap")
-    if a["source_status"]=="accepted_scientific_open_draft" and any(s["kind"] not in EASY for s in ss.values()):raise InputError("app approval limited to easy sessions")
+    if a["source_status"] in ("accepted_scientific_open_draft","accepted_scientific_easy_draft") and any(s["kind"] not in EASY for s in ss.values()):raise InputError("app approval limited to easy sessions")
     return p,ss,start
 
 def recovery_state(store,uid,today,mode,review,consented):

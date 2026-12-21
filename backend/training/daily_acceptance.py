@@ -30,13 +30,14 @@ def _workout(row):
     return {**{k:deepcopy(row[k]) for k in FIELDS},"id":str(row["id"]),"date":str(row["date"])}
 
 
-def _open(row,kind):
+def _easy(row,kind):
     from .daily_adaptation import KINDS
     if set(row)!=set(FIELDS) or KINDS.get(row["title"])!=kind or type(row["minutes"]) is not int or not 20<=row["minutes"]<=180:
         raise InputError("Invalid open session")
     try:steps=validate_steps(row["steps"],row["minutes"],allow_empty=False)
     except ValidationError:raise InputError("Invalid open steps") from None
-    if any(s["target"]!="open" or s["intensity"] not in ("warmup","active","recovery","cooldown") for s in steps):raise InputError("Non-open session")
+    if [s["intensity"] for s in steps]!=["warmup","active" if kind=="endurance" else "recovery","cooldown"]:raise InputError("Unexpected easy steps")
+    if [s["target"] for s in steps] not in (["open"]*3,["power"]*3,["open","heart_rate","open"]):raise InputError("Unexpected targets")
 
 
 def effective_plan(baseline,today):
@@ -52,10 +53,10 @@ def effective_plan(baseline,today):
         before=c["before"];after=c["after"]
         old=next((r for r in plan["sessions"] if r["id"]==before["id"]),None)
         if old is None or old["date"]!=str(rec.date) or workout_hash(before)!=old["workout_fingerprint"]:raise InputError("Invalid previous daily session")
-        _open(before,old["kind"])
+        _easy(before,old["kind"])
         if c["action"]=="shorten":
             if after is None or after["id"]!=old["id"] or after["date"]!=old["date"] or after["minutes"]>=old["minutes"]:raise InputError("Invalid amended session")
-            _open(after,old["kind"])
+            _easy(after,old["kind"])
             old.update(minutes=after["minutes"],workout_fingerprint=workout_hash(after))
         else:
             if after is not None:raise InputError("Invalid cancelled session")
@@ -74,13 +75,15 @@ def _change(state,today,review,native):
     if len(rows)!=1:return None
     row=rows[0];before=_workout(row)
     planrow=next(r for r in state["plan"]["sessions"] if r["id"]==before["id"])
-    _open(before,planrow["kind"])
+    _easy(before,planrow["kind"])
     if native["action"]=="shorten_easy_for_review":
         p=native["proposal"]
         if p["session_id"]!=before["id"] or p["workout_fingerprint"]!=planrow["workout_fingerprint"] or p["kind"]!=planrow["kind"] or not 20<=p["minutes_cap"]<before["minutes"]:raise InputError("Unexpected reduction")
         rebuilt=session(today,p["minutes_cap"],p["kind"],{"mode":"rpe_open","ftp_w":None})
+        rebuilt["description"]=before["description"]
+        rebuilt["steps"]=[dict(old,seconds=new["seconds"]) for old,new in zip(before["steps"],rebuilt["steps"])]
         after={"id":before["id"],**rebuilt}
-        _open(after,planrow["kind"])
+        _easy(after,planrow["kind"])
         reasons=[]
         cap=p["minutes_cap"]
         if review["reduction_cap_minutes"]==cap:reasons.append("explicit_daily_cap")

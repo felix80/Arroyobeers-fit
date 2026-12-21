@@ -162,8 +162,17 @@ class ScientificAcceptanceTests(TestCase):
         self.assertFalse(ScientificPlanBaseline.objects.exists())
         self.profile.refresh_from_db();self.assertEqual(float(self.profile.weekly_hours),4)
 
-    def daily_setup(self):
+    def daily_setup(self,mode=None):
+        if mode:
+            from .models import FTPRecord,HRThresholdRecord
+            self.profile.has_hr=self.profile.has_power=True
+            self.profile.save()
+            FTPRecord.objects.create(user=self.user,watts=238,date=self.today)
+            HRThresholdRecord.objects.create(user=self.user,date=self.today,vt1_bpm=139,vt2_bpm=165)
         _,body=self.offer()
+        if mode:
+            body["review"]["structure"]=dict(mode=mode,kind="easy",confirmed=True)
+            body["offer"]=self.post(body["review"]).json()["acceptance_offer"]
         self.assertEqual(self.post(body).status_code,200)
         baseline=ScientificPlanBaseline.objects.get(user=self.user)
         self.assertIn("daily_plan",baseline.content)
@@ -297,3 +306,23 @@ class ScientificAcceptanceTests(TestCase):
         self.assertEqual(self.post(body).status_code,200)
         ScientificDailyAmendment.objects.update(content_digest="0"*64)
         self.assertEqual(self.post({"action":"prepare_daily"}).status_code,400)
+
+    def targeted_daily(self,mode):
+        w,review=self.daily_setup(mode)
+        original=w.steps
+        review["reduction_cap_minutes"]=w.minutes-5
+        preview=self.post(review).json()
+        self.assertTrue(preview["can_accept"],preview)
+        self.assertEqual(self.post(dict(action="accept_daily",review=review,offer=preview["daily_offer"],confirm=True)).status_code,200)
+        w.refresh_from_db()
+        self.assertEqual(w.minutes,review["reduction_cap_minutes"])
+        self.assertEqual(len(original),len(w.steps))
+        for before,after in zip(original,w.steps):
+            self.assertEqual(dict(before,seconds=after["seconds"]),after)
+        self.assertEqual(self.client.get(f"/api/workouts/{w.pk}/fit/").status_code,200)
+
+    def test_power_daily(self):
+        self.targeted_daily("power")
+
+    def test_hr_daily(self):
+        self.targeted_daily("hr")
