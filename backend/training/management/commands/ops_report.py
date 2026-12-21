@@ -46,7 +46,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Tiempo activo: {uptime / 3600:.1f} h" if uptime is not None else "Tiempo activo: no disponible")
         self.stdout.write(f"RAM disponible: {mem.get('MemAvailable', '?')} / {mem.get('MemTotal', '?')} MiB")
         self.stdout.write(f"Disco disponible: {disk.free / 2**30:.2f} / {disk.total / 2**30:.2f} GiB")
-        for unit in ("arroyobeers-api.service", "caddy.service", "arroyobeers-garmin.timer", "arroyobeers-duckdns.timer", "arroyobeers-backup.timer"):
+        for unit in ("arroyobeers-api.service", "caddy.service", "arroyobeers-garmin-individual.timer", "arroyobeers-garmin-individual.service", "arroyobeers-garmin.timer", "arroyobeers-duckdns.timer", "arroyobeers-backup.timer"):
             self.stdout.write(f"{unit}: {service_state(unit)}")
         try:
             files = retained_backups(backup_dir())
@@ -56,6 +56,9 @@ class Command(BaseCommand):
         except (OSError, ValueError):
             self.stdout.write("Copias: no se pudo comprobar el directorio.")
         try:
+            if settings.GARMIN_INDIVIDUAL_ENABLED or service_state("arroyobeers-garmin-individual.timer")=="active":
+                self.stdout.write("Garmin individual: consulta el estado de cada conexión en la aplicación. El servicio se detiene entre ejecuciones.")
+                return
             events = read_sync_events()
             if events:
                 for event in events[-5:]:

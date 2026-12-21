@@ -10,7 +10,7 @@ from django.db.migrations.loader import MigrationLoader
 from training.maintenance import restore_offline
 
 
-STOPPED = ("arroyobeers-api.service", "arroyobeers-garmin.timer", "arroyobeers-garmin.path", "arroyobeers-garmin.service", "arroyobeers-backup.timer", "arroyobeers-backup.service")
+STOPPED = ("arroyobeers-garmin-individual.timer", "arroyobeers-garmin-individual.service", "arroyobeers-api.service", "arroyobeers-garmin.timer", "arroyobeers-garmin.path", "arroyobeers-garmin.service", "arroyobeers-backup.timer", "arroyobeers-backup.service")
 
 
 def assert_offline(live):
