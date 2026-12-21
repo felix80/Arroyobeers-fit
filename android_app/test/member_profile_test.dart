@@ -23,6 +23,7 @@ void main(){
  });
  testWidgets('Garmin válida: campo de clave oculto', (tester) async{
    await tester.pumpWidget(MaterialApp(home:GarminConnectionPage(request:(path,method,body)async{
+     if(path=='garmin-preferences/')return {'periodic':false,'series':false};
      expect(path,'garmin-connection/');
      return {'status':'verified','show_key_input':false,'can_recheck':true,'job':{'status':'idle'}};
    })));
@@ -34,6 +35,7 @@ void main(){
  testWidgets('Garmin verificación pendiente oculta entrada incluso si no hay clave guardada', (tester) async{
    var pending=true;
    await tester.pumpWidget(MaterialApp(home:GarminConnectionPage(request:(path,method,body)async{
+     if(path=='garmin-preferences/')return {'periodic':false,'series':false};
      return {'status':pending?'not_connected':'verified','show_key_input':pending,'can_recheck':!pending,
        'job':{'status':pending?'queued':'completed'}};
    })));
@@ -48,6 +50,7 @@ void main(){
  testWidgets('Garmin sin conectar exige autorización y oculta clave tras verificar', (tester) async{
    bool connected=false;
    await tester.pumpWidget(MaterialApp(home:GarminConnectionPage(request:(path,method,body)async{
+     if(path=='garmin-preferences/')return {'periodic':false,'series':false};
      if(method=='POST'){
        expect(body,{'operation':'connect','api_key':'test-key-0123456789012345','own_account_confirmed':true,'same_account_confirmed':false});
        connected=true;
@@ -66,5 +69,55 @@ void main(){
    await tester.ensureVisible(connect);await tester.pumpAndSettle();await tester.tap(connect);await tester.pumpAndSettle();
    expect(connected,isTrue);
    expect(key,findsNothing);
+ });
+ testWidgets('Permisos voluntarios e independientes: cancelación, concesión y revocación', (tester) async{
+   tester.view.physicalSize=const Size(900,1300);
+   tester.view.devicePixelRatio=1;
+   addTearDown(tester.view.resetPhysicalSize);
+   addTearDown(tester.view.resetDevicePixelRatio);
+   final values={'periodic':false,'series':false};
+   final calls=<Map<String,dynamic>>[];
+   await tester.pumpWidget(MaterialApp(home:GarminConnectionPage(request:(path,method,body)async{
+     if(path=='garmin-connection/')return {'status':'verified','show_key_input':false,'can_recheck':true,'job':{'status':'idle'}};
+     expect(path,'garmin-preferences/');
+     if(method=='POST'){
+       final args=body!;
+       calls.add(Map.of(args));
+       values[args['scope'] as String]=args['enabled'] as bool;
+     }
+     return Map.of(values);
+   })));
+   await tester.pumpAndSettle();
+   final series=find.byKey(const ValueKey('garmin-series'));
+   final periodic=find.byKey(const ValueKey('garmin-periodic'));
+   await tester.ensureVisible(series);await tester.pumpAndSettle();
+   expect(tester.widget<SwitchListTile>(series).value,isFalse);
+   expect(tester.widget<SwitchListTile>(periodic).value,isFalse);
+   await tester.tap(series);await tester.pumpAndSettle();
+   await tester.tap(find.text('Cancelar'));await tester.pumpAndSettle();
+   expect(calls,isEmpty);
+   await tester.tap(series);await tester.pumpAndSettle();
+   await tester.tap(find.text('Autorizar'));await tester.pumpAndSettle();
+   expect(calls,[{'scope':'series','enabled':true,'confirm':true}]);
+   expect(tester.widget<SwitchListTile>(series).value,isTrue);
+   expect(tester.widget<SwitchListTile>(periodic).value,isFalse);
+   await tester.tap(periodic);await tester.pumpAndSettle();
+   await tester.tap(find.text('Autorizar'));await tester.pumpAndSettle();
+   await tester.tap(series);await tester.pumpAndSettle();
+   await tester.tap(find.text('Desactivar'));await tester.pumpAndSettle();
+   expect(calls.last,{'scope':'series','enabled':false,'confirm':true});
+   expect(tester.widget<SwitchListTile>(series).value,isFalse);
+   expect(tester.widget<SwitchListTile>(periodic).value,isTrue);
+ });
+ testWidgets('Fallo de preferencias no oculta conexión ni muestra clave', (tester) async{
+   await tester.pumpWidget(MaterialApp(home:GarminConnectionPage(request:(path,method,body)async{
+     if(path=='garmin-preferences/')throw Exception('unavailable');
+     return {'status':'verified','show_key_input':false,'can_recheck':true,'job':{'status':'idle'}};
+   })));
+   await tester.pumpAndSettle();
+   expect(find.text('Conexión válida'),findsOneWidget);
+   expect(find.byKey(const ValueKey('garmin-api-key')),findsNothing);
+   expect(find.text('Preferencias no disponibles. Actualiza el estado para reintentar.'),findsOneWidget);
+   expect(find.byKey(const ValueKey('garmin-series')),findsNothing);
  });
 }

@@ -23,6 +23,7 @@ const guideSections=<GuideSection>[
   GuideSection('Garmin y mis actividades',Icons.directions_bike,[
     'Mi cuenta → Conexión Garmin permite consultar el estado de la conexión personal cuando el administrador habilita la nueva integración. Si todavía no está habilitada, conserva la sincronización anterior.',
     'Si no hay conexión o la clave fue rechazada, introduce tu clave API personal (no tu contraseña Garmin), confirma que es tu propia cuenta y, si ya tienes historial, confirma que corresponde al mismo titular. Pulsa Conectar y verificar. El servidor comprueba la clave en segundo plano; nunca la devuelve ni se muestra cuando es válida. Usa Actualizar estado o Verificar conexión si es necesario.',
+    'En Conexión Garmin, Sincronización automática y Archivar series FIT son dos autorizaciones voluntarias e independientes. Activa la segunda antes de solicitar una actualización si quieres usar las nuevas descargas para análisis detallado y retos por tiempo. El historial ya importado sin series no se descarga de nuevo automáticamente. Desactivar cada autorización detiene las nuevas operaciones de ese tipo, sin borrar archivos existentes.',
     'Puedes desconectar Garmin mediante confirmación explícita. Se detiene la sincronización y se retira la clave; las actividades importadas se conservan. La recuperación de sueño y VFC requiere autorización independiente desde Entrenador.',
     'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio requiere que el servidor esté actualizado y habilitado.',
     'Actividad → Actualizar solicita todo el historial de ciclismo de Garmin, sin restricción de fechas. La primera sincronización puede tardar; permanece en segundo plano aunque salgas de la pantalla. Las actividades existentes no se duplican.',
@@ -74,7 +75,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.25.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.26.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(
