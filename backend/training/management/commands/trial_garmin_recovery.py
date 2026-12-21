@@ -26,13 +26,14 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--consent-own-account", action="store_true")
         parser.add_argument("--isolated-worker", action="store_true")
+        parser.add_argument("--confirm-comparable-device-context", action="store_true")
 
     def handle(self, *args, **options):
         if settings.DEBUG or not options["consent_own_account"]:
             raise CommandError("Requiere entorno privado y consentimiento de recuperación propia.")
         try:
             if options["isolated_worker"]:
-                self.worker()
+                self.worker(options["confirm_comparable_device_context"])
                 return
             if hasattr(settings, "RECOVERY_TRIAL_ROOT"):
                 raise ValueError("nested trial")
@@ -55,7 +56,8 @@ class Command(BaseCommand):
                     common = {"cwd": settings.BASE_DIR, "env": env, "capture_output": True,
                               "text": True, "check": True, "timeout": 180, "umask": 0o077}
                     subprocess.run(runner+["migrate","--noinput"], **common)
-                    result = subprocess.run(runner+["trial_garmin_recovery","--consent-own-account","--isolated-worker"], **common)
+                    flags = ["--confirm-comparable-device-context"] if options["confirm_comparable_device_context"] else []
+                    result = subprocess.run(runner+["trial_garmin_recovery","--consent-own-account","--isolated-worker"]+flags, **common)
                     report = json.loads(result.stdout)
                 report["isolated_directory_removed"] = not Path(root).exists()
                 report["production_consent_modified"] = False
@@ -65,7 +67,7 @@ class Command(BaseCommand):
         except Exception:
             raise CommandError("Ensayo no completado; no se muestran datos privados.") from None
 
-    def worker(self):
+    def worker(self, comparable_device_context_reviewed):
         root = getattr(settings, "RECOVERY_TRIAL_ROOT", None)
         if root is None or settings.DATABASES["default"]["NAME"] != root/"trial.sqlite3" or settings.GARMIN_RECOVERY_KEY_PATH != root/"trial-recovery.key":
             raise ValueError("worker requires dedicated trial settings")
@@ -86,5 +88,6 @@ class Command(BaseCommand):
             client = PersonalAPI(cfg["api_key"])
             client.authenticate()
             return client
-        report = run_cycle(client_factory, user, cfg, timezone.localdate())
+        report = run_cycle(client_factory, user, cfg, timezone.localdate(),
+                           comparable_device_context_reviewed=comparable_device_context_reviewed)
         self.stdout.write(json.dumps(report, allow_nan=False))
