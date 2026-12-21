@@ -234,3 +234,11 @@ class DeviceCandidateIdentity(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "channel", "candidate"],
                                                 name="unique_owner_device_candidate")]
+
+
+class ScientificLearningConsent(models.Model):
+    """Independent owner opt-in for prospective research, no decision authority."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    generation = models.CharField(max_length=64,editable=False)
+    scope = models.CharField(max_length=64,editable=False)
+    granted_at = models.DateTimeField(auto_now_add=True)
