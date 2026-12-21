@@ -303,7 +303,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             DropdownMenuItem(value:'garmin',child:Text('Garmin: pendiente de validación')),
             DropdownMenuItem(value:'manual',child:Text('Revisión manual sin usar recuperación Garmin')),
           ],onChanged:(v)=>setState(()=>recoveryMode=v??'garmin')),
-          const Text('Solo la revisión manual de sesiones suaves puede ofrecer mantener o acortar. No se asignan vatios, zonas o intensidad.'),
+          const Text('La revisión manual permite acortar sesiones suaves o sustituir intervalos por recuperación. Revisa los pasos antes de guardar.'),
           for(final entry in dailyCheckLabels.entries)
             CheckboxListTile(key:ValueKey("daily-${entry.key}"),title:Text(entry.value),value:dailyChecks[entry.key],
               onChanged:(v)=>setState(()=>dailyChecks[entry.key]=v==true)),
@@ -428,6 +428,10 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         ],
         if(isChecklist)...[
           const Text('Marca cada fecha solo si todos sus entrenamientos están registrados o si realmente no entrenaste. Si faltan actividades, sincroniza o corrige el historial antes de continuar. La revisión caduca a los 15 minutos.'),
+          if(days.isNotEmpty)...[
+            Text("Fechas revisadas · ${confirmedDates.length} de ${days.length}"),
+            LinearProgressIndicator(value:confirmedDates.length/days.length),
+          ],
           for(final day in days)
             CheckboxListTile(
               key:ValueKey("review-day-${day['date']}"),
@@ -519,6 +523,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             if(decision=='reduce')TextField(key:const ValueKey('adaptive-cap'),keyboardType:TextInputType.number,
               decoration:const InputDecoration(labelText:'Límite semanal revisado (min)'),onChanged:(v)=>setState(()=>reducedCap=int.tryParse(v))),
           ],
+          if(!ready)Text(confirmedDates.length<days.length?'Revisa las fechas pendientes.':!eventReady?'Completa el límite semanal, las carreras y la confirmación de recuperación.':!adaptiveReady?'Revisa los resultados y la decisión de volumen.':'Completa las confirmaciones solo si corresponden.'),
           FilledButton(key:const ValueKey('local-preview'),onPressed:ready?()=>requestReport({
             if(template!='open')'structure':{'mode':template.split('/').first,'kind':template.split('/').last,'confirmed':true},
             if(event!=null)'event_review':{'confirmed':eventConfirmed,'cap_minutes':eventCap,'race_minutes':Map<String,int>.of(raceMinutes)},
@@ -551,7 +556,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               if(basis['ftp_record']!=null)Text("FTP del historial del ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
               if(basis['ftp_record']==null)const Text('Sin FTP histórico para esta fecha. El FTP del perfil se guarda por separado.'),
               if(basis['hr_record_date']!=null)Text("Umbrales de pulso registrados el ${basis['hr_record_date']}"),
-              const Text('El borrador semanal solo genera pasos suaves de intensidad libre. El FTP y los umbrales registrados no fijan objetivos en el FIT.'),
+              const Text('Este borrador usa esfuerzo libre. Para recibir objetivos FIT, elige una referencia vigente al preparar la semana.'),
               const Text('Se aplican tu disponibilidad y las semanas cerradas revisadas. Puedes consultar la recuperación antes de elegir. El entrenador no aumenta la carga automáticamente.'),
             ]),
           ],
