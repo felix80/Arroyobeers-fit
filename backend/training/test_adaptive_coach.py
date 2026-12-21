@@ -109,3 +109,14 @@ class AdaptiveCoachTests(TestCase):
         ScientificPlanBaseline.objects.filter(pk=baseline.pk).update(content_digest="0"*64)
         self.assertEqual(self.post({"action":"prepare_adaptation"}).status_code,400)
         self.user.delete();self.assertFalse(ScientificPlanBaseline.objects.exists())
+
+    def test_taper_does_not_override_partial_session_ceiling(self):
+        from .models import Competition
+        Competition.objects.create(user=self.user,date=date(2027,1,24),priority="A",discipline="mtb",title="A")
+        body,_=self.confirmed_review()
+        body["event_review"]={"confirmed":True,"race_minutes":{},"cap_minutes":90}
+        result=self.post(body).json()
+        self.assertEqual(result["basis"]["budget"]["cap_minutes"],45)
+        self.assertEqual(result["draft_minutes"],45)
+        body.update(decision="reduce",reviewed_cap_minutes=30)
+        self.assertEqual(self.post(body).json()["draft_minutes"],30)

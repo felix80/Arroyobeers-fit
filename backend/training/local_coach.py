@@ -6,6 +6,7 @@ from datetime import timedelta
 from cycling_engine import InputError
 from garmin_bridge.django_source import report_from_models
 from . import models
+from .weekly_review import apply_event_review, draft_basis, event_context
 
 VERSION="0.28.0"
 def profile_setup(profile):
@@ -97,7 +98,7 @@ def planning_review(user,today):
         result["next_week_start"]=native["next_week_start"]
         result["next_week_end"]=native["next_week_end"]
         result["season"]=[{k:w[k] for k in ("week_start","week_end","focus","status")} for w in native["season"]["weeks"]]
-        result["reasons"].append("Calibración histórica y sensores pendientes; no se asignan vatios, zonas ni volúmenes.")
+        result["reasons"].append("Esta vista muestra las fases de temporada. En Preparar borrador semanal puedes revisar el volumen y las competiciones. Los pasos son de esfuerzo libre.")
     except InputError:
         result.update(status="blocked",blockers=["invalid_stored_context"],
                       reasons=["Los datos almacenados necesitan revisión antes de planificar."])
@@ -173,7 +174,7 @@ def prepare_draft(user,today):
 
 
 def review_checklist(planning,context,report,existing,today):
-    return {"mode":"draft_checklist","status":"review_required",
+    return {"event_context":event_context(planning,today),"mode":"draft_checklist","status":"review_required",
             "days":_review_days(report,today),"availability":planning["availability"],
             "existing_sessions":[{"date":r["date"].isoformat(),"title":r["title"],"minutes":r["minutes"]} for r in existing],
             "competitions":[{"date":e["date"],"discipline":e["discipline"],"priority":e["priority"]}
@@ -187,6 +188,7 @@ def preview_draft(user,today,body):
     from django.utils.crypto import constant_time_compare
     from cycling_planner import plan_native
     keys={"action","ticket","confirmed_dates","calendar_reviewed","efforts_reviewed","load_reviewed","symptoms_none"}
+    if "event_review" in body:keys.add("event_review")
     if set(body)!=keys or body["action"]!="preview_draft":
         raise InputError("Solicitud no válida")
     ticket=body["ticket"]
@@ -217,12 +219,14 @@ def preview_draft(user,today,body):
             for row in native["draft"]["sessions"] for st in row["steps"]):
             raise InputError("Objetivo no autorizado")
         from .scientific_acceptance import offer_draft
+        out["basis"]=draft_basis(snapshot,native)
         out["draft_minutes"]=native["draft_minutes"]
         offer_draft(user,today,body,out,native["draft"]["sessions"],existing)
     return out
 
 
 def apply_review(planning,context,report,today,body):
+    apply_event_review(planning,today,body)
     days=_review_days(report,today)
     dates=body["confirmed_dates"]
     if not isinstance(dates,list) or len(dates)>20 or any(type(d) is not str for d in dates):

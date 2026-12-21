@@ -157,3 +157,68 @@ class LocalCoachTests(TestCase):
         p=self.post({**body,"ticket":check["ticket"]}).json()
         self.assertEqual(p["status"],"blocked");self.assertIn("race_duration_unknown",p["blockers"])
         self.assertIn("wellbeing_review_required",p["blockers"])
+
+    def test_target_policy_is_explicit_and_account_scoped(self):
+        self.profile.has_power=True
+        self.profile.intensity_preference="power"
+        FTPRecord.objects.create(user=self.user,date=self.today,watts=238)
+        FTPRecord.objects.create(user=self.other,date=self.today,watts=355)
+        _,body=self.draft_fixture()
+        preview=self.post(body).json()
+        basis=preview["basis"]
+        self.assertEqual(basis["ftp_record"],{"date":str(self.today),"watts":238})
+        self.assertEqual(basis["target_mode"],"rpe_open")
+        self.assertFalse(basis["individual_prediction_used"] or basis["garmin_recovery_used"])
+        self.assertTrue(all(s["target"]=="open" for w in preview["sessions"] for s in w["steps"]))
+        FTPRecord.objects.filter(user=self.user).update(watts=230)
+        self.assertEqual(self.post(body).status_code,409)
+        body["ticket"]=self.post({"action":"prepare_draft"}).json()["ticket"]
+        revised=self.post(body).json()
+        self.assertEqual(revised["sessions"],preview["sessions"])
+        self.assertEqual(revised["basis"]["ftp_record"]["watts"],230)
+
+    def test_event_budget_signed_and_race_buffer(self):
+        from .models import Competition
+        race=Competition.objects.create(user=self.user,date=date(2026,12,27),discipline="mtb",title="MTB")
+        check,body=self.draft_fixture()
+        self.assertEqual(check["event_context"]["races"][0]["id"],str(race.pk))
+        self.assertIn("race_duration_unknown",self.post(body).json()["blockers"])
+        body["event_review"]={"confirmed":True,"race_minutes":{str(race.pk):45},"cap_minutes":80}
+        preview=self.post(body).json()
+        self.assertEqual(preview["status"],"draft_for_human_review")
+        self.assertEqual(preview["basis"]["budget"]["race_minutes"],45)
+        self.assertEqual(preview["draft_minutes"],35)
+        self.assertTrue(all(w["date"]<"2026-12-26" for w in preview["sessions"]))
+        accept={"action":"accept_scientific_draft","offer":preview["acceptance_offer"],"review":body,"confirm":True}
+        body["event_review"]["cap_minutes"]=90
+        self.assertEqual(self.post(accept).status_code,409)
+        body["event_review"]["cap_minutes"]=80
+        self.assertEqual(self.post(accept).json()["status"],"accepted")
+
+    def test_event_limits_and_missing_or_foreign_durations(self):
+        from .models import Competition
+        race=Competition.objects.create(user=self.user,date=date(2026,12,27),discipline="mtb",title="MTB")
+        _,body=self.draft_fixture()
+        for bad in [{},{"99999":45},{str(race.pk):True},{str(race.pk):-1}]:
+            self.assertEqual(self.post(dict(body,event_review={"confirmed":True,"race_minutes":bad,"cap_minutes":60})).status_code,400)
+        for minutes,cap,code in [(100,240,"race_availability_requires_review"),(40,50,"no_remaining_budget")]:
+            result=self.post(dict(body,event_review={"confirmed":True,"race_minutes":{str(race.pk):minutes},"cap_minutes":cap})).json()
+            self.assertIn(code,result["blockers"])
+            self.assertFalse(result.get("can_accept"))
+
+    def test_taper_and_return_require_review_and_respect_symptoms(self):
+        from .models import Competition
+        race=Competition.objects.create(user=self.user,date=date(2027,1,17),priority="A",discipline="road",title="A")
+        check,body=self.draft_fixture()
+        self.assertEqual(check["event_context"]["focus"],"taper_review")
+        body["event_review"]={"confirmed":True,"race_minutes":{},"cap_minutes":60}
+        self.assertLessEqual(self.post(body).json()["draft_minutes"],60)
+        race.date=self.today
+        race.save()
+        self.assertEqual(self.post(body).status_code,409)
+        check=self.post({"action":"prepare_draft"}).json()
+        body["ticket"]=check["ticket"]
+        self.assertEqual(check["event_context"]["focus"],"post_event_review")
+        self.assertTrue(all(w["title"]=="Recuperación suave" for w in self.post(body).json()["sessions"]))
+        body["symptoms_none"]=False
+        self.assertIn("current_symptoms_not_cleared",self.post(body).json()["blockers"])

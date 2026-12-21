@@ -9,6 +9,7 @@ from django.utils.crypto import constant_time_compare
 from cycling_engine import InputError
 from cycling_adaptive import replan_native
 from cycling_adaptive.adaptive import closed_week,digest
+from .weekly_review import draft_basis
 from .local_coach import (VERSION,StaleDraftReview,planning_inputs,review_checklist,
                           apply_review,_review_fingerprint,BLOCKER_LABELS)
 from .models import ScientificPlanBaseline
@@ -159,6 +160,7 @@ def prepare_adaptation(user,today):
 
 def preview_adaptation(user,today,body):
     keys={"action","ticket","confirmed_dates","session_outcomes","decision","reviewed_cap_minutes",*FLAGS,*ADAPT_FLAGS}
+    if "event_review" in body:keys.add("event_review")
     if set(body)!=keys or body["action"]!="preview_adaptation":raise InputError("Solicitud inválida")
     ticket=_read_ticket(body["ticket"],ADAPT_SALT,user,today)
     previous=_previous(user,today)
@@ -191,6 +193,7 @@ def preview_adaptation(user,today,body):
         if native["target"]["mode"]!="rpe_open" or any(st["target"]!="open" or st["low"] is not None or st["high"] is not None
                     for row in native["draft"]["sessions"] for st in row["steps"]):raise InputError("Objetivo no autorizado")
         from .scientific_acceptance import offer_draft
+        result["basis"]=draft_basis(snapshot,native)
         result["draft_minutes"]=native["draft_minutes"]
         offer_draft(user,today,body,result,native["draft"]["sessions"],existing)
     return result

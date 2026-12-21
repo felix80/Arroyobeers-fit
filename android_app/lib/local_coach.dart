@@ -42,6 +42,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   String todayState='unknown',loadState='unknown',recoveryMode='garmin',dailyCap='';
   String decision='unknown';
   int? reducedCap;
+  int? eventCap;
+  bool eventConfirmed=false;
+  final raceMinutes=<String,int>{};
   Future<void> chooseLinks(String session,List<dynamic> activities) async {
     final selected=<String>{...?links[session]};
     final result=await showDialog<Set<String>>(context:context,builder:(dialogContext)=>StatefulBuilder(
@@ -76,6 +79,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       reviewForAcceptance=previewing?Map<String,dynamic>.from(body):null;
       confirmedDates.clear();
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
+      eventConfirmed=false;eventCap=null;raceMinutes.clear();
       for(final key in adaptiveChecks.keys){adaptiveChecks[key]=false;}
       for(final key in checks.keys){checks[key]=false;}
       for(final key in dailyChecks.keys){dailyChecks[key]=false;}
@@ -182,7 +186,16 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       })&&usedLinks.toSet().length==usedLinks.length&&adaptiveChecks.values.every((v)=>v)&&
       (decision=='maintain'||(decision=='reduce'&&reducedCap!=null&&reducedCap! >= 0&&reducedCap! <= 10080))
     );
-    final ready=days.isNotEmpty&&confirmedDates.length==days.length&&checks.values.every((v)=>v)&&adaptiveReady;
+    final event=isChecklist?r?['event_context'] as Map?:null;
+    final races=event?['races'] as List? ?? const [];
+    final eventReady=event==null||(eventConfirmed && (eventCap??0)>0 && eventCap! <= 10080 &&
+      races.every((race){
+        final minutes=raceMinutes[race['id']]??0;
+        return minutes>0 && minutes<=1440;
+      }));
+    final basis=isPreview?r?['basis'] as Map?:null;
+    final budget=basis?['budget'] as Map?;
+    final ready=eventReady&&days.isNotEmpty&&confirmedDates.length==days.length&&checks.values.every((v)=>v)&&adaptiveReady;
     const outcomeLabels={'unknown':'Sin revisar','completed':'Realizada','partial':'Parcial','skipped':'Omitida'};
     const adaptiveLabels={
       'missed_reviewed':'He revisado las sesiones parciales u omitidas.',
@@ -422,6 +435,20 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if((r['competitions'] as List? ?? []).isEmpty)const Text('Ninguna registrada.'),
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
+          if(event!=null)...[
+            Text("${focuses[event['focus']]} · ${event['week_start']} — ${event['week_end']}",style:Theme.of(context).textTheme.titleMedium),
+            const Text('Indica minutos completos para esta revisión. Incluye las carreras y las sesiones ya previstas en el límite semanal. El entrenador puede reducirlo.'),
+            for(final race in races)
+              TextField(key:ValueKey("race-${race['id']}"),keyboardType:TextInputType.number,
+                decoration:InputDecoration(labelText:"Carrera ${race['date']} · ${race['discipline']} · ${race['priority']}",helperText:'Duración estimada en minutos (1–1440)'),
+                onChanged:(v)=>setState((){raceMinutes[race['id']]=int.tryParse(v)??0;eventConfirmed=false;})),
+            TextField(key:const ValueKey('event-cap'),keyboardType:TextInputType.number,
+              decoration:const InputDecoration(labelText:'Límite total semanal (min)',helperText:'Entre 1 y 10080 minutos'),
+              onChanged:(v)=>setState((){eventCap=int.tryParse(v);eventConfirmed=false;})),
+            CheckboxListTile(key:const ValueKey('event-confirm'),contentPadding:EdgeInsets.zero,
+              title:const Text('He revisado la recuperación y el límite de esta semana.'),
+              value:eventConfirmed,onChanged:(v)=>setState(()=>eventConfirmed=v==true)),
+          ],
           const Text('Sensaciones de hoy (1–5):'),
           for(final item in wellbeingLabels.entries)
             Text("${item.value}: ${wellbeing?[item.key]??'Sin registrar'}"),
@@ -458,6 +485,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               decoration:const InputDecoration(labelText:'Límite semanal revisado (min)'),onChanged:(v)=>setState(()=>reducedCap=int.tryParse(v))),
           ],
           FilledButton(key:const ValueKey('local-preview'),onPressed:ready?()=>requestReport({
+            if(event!=null)'event_review':{'confirmed':eventConfirmed,'cap_minutes':eventCap,'race_minutes':Map<String,int>.of(raceMinutes)},
             'action':isAdaptive?'preview_adaptation':'preview_draft','ticket':r['ticket'],'confirmed_dates':confirmedDates.toList(),...checks,
             if(isAdaptive)...{
               'session_outcomes':[for(final row in previous){'session_id':row['id'].toString(),'status':outcomes[row['id'].toString()],
@@ -473,12 +501,22 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         ],
         if(isPreview&&r['status']=='draft_for_human_review')...[
           Text("${r['next_week_start']} — ${r['next_week_end']} · ${r['draft_minutes']} min de borrador"),
+          if(basis!=null)...[
+            if(budget!=null)
+              Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
+            ExpansionTile(title:const Text('¿Por qué entrenar por sensaciones?'),children:[
+              if(basis['ftp_record']!=null)Text("FTP registrado el ${basis['ftp_record']['date']} · ${basis['ftp_record']['watts']} W"),
+              if(basis['hr_record_date']!=null)Text("Umbrales de pulso registrados el ${basis['hr_record_date']}"),
+              const Text('El borrador semanal solo genera pasos suaves de intensidad libre. El FTP y los umbrales registrados no fijan objetivos en el FIT.'),
+              const Text('El volumen se limita según las semanas cerradas revisadas y tu disponibilidad. Se revisan tus sensaciones de hoy. El sueño de Garmin, la VFC y las predicciones individuales no ajustan este borrador.'),
+            ]),
+          ],
           for(final row in r['sessions']??[])
             Card(child:ListTile(title:Text("${row['date']} · ${row['title']}"),
               subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text("${row['minutes']} min · ${row['description']}"),
                 for(final step in row['steps']??[])
-                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${step['seconds']} s · Sin objetivo numérico"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min"),
               ]))),
           if(r['can_accept']==true&&reviewForAcceptance!=null)...[
             if(r['replanning']==true)
