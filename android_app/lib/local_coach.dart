@@ -209,7 +209,6 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       'aerobic_foundation_review':'Base aeróbica: revisar',
     };
     final children=<Widget>[
-      if(widget.embedded)Text('Entrenador',style:Theme.of(context).textTheme.headlineMedium),
       Text('Análisis científico de entrenamiento',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
       const Text('Motor científico v0.28.0. El análisis utiliza tu historial registrado; permite revisar y aceptar borradores suaves de forma explícita.'),
@@ -222,13 +221,20 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(widget.demo)const Text('Disponible con tu cuenta real.')
       else ...[
         FilledButton.icon(key:const ValueKey('local-generate'),onPressed:busy||!canAnalyze?null:()=>analyze(),icon:const Icon(Icons.analytics_outlined),label:const Text('Analizar mi historial')),
-        OutlinedButton.icon(key:const ValueKey('local-review'),onPressed:busy?null:()=>analyze(review:true),icon:const Icon(Icons.calendar_today_outlined),label:const Text('Revisar planificación')),
-        OutlinedButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
-        OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
-        OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
-        OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
-        OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
         OutlinedButton.icon(key:const ValueKey('local-daily-adapt'),onPressed:busy?null:()=>requestReport({'action':'prepare_daily'}),icon:const Icon(Icons.event_available),label:const Text('Adaptar entrenamiento de hoy')),
+        OutlinedButton.icon(key:const ValueKey('local-draft'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_draft'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Preparar borrador semanal')),
+        OutlinedButton.icon(key:const ValueKey('local-recovery'),onPressed:busy?null:()=>requestReport({'action':'recovery_status'}),icon:const Icon(Icons.favorite_border),label:const Text('Recuperación Garmin')),
+        Card(child:ExpansionTile(
+          key:const ValueKey('coach-more'),
+          title:const Text('Otras herramientas de planificación'),
+          childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
+          children:[Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            OutlinedButton.icon(key:const ValueKey('local-review'),onPressed:busy?null:()=>analyze(review:true),icon:const Icon(Icons.calendar_today_outlined),label:const Text('Revisar planificación')),
+            OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
+            OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
+            OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
+          ])],
+        )),
       ],
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
@@ -475,7 +481,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               value:acceptanceConfirmed,onChanged:busy?null:(v)=>setState(()=>acceptanceConfirmed=v==true)),
             FilledButton(key:const ValueKey('accept-submit'),onPressed:busy||!acceptanceConfirmed?null:()=>requestReport({
               'action':'accept_scientific_draft','offer':r['acceptance_offer'],'review':reviewForAcceptance,'confirm':true,
-            }),child:const Text('Aceptar y añadir a Plan')),
+            }),child:const Text('Aceptar y añadir al calendario')),
           ],
         ],
         if(windows is Map)
@@ -494,6 +500,6 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       ],
     ];
     if(widget.embedded)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children);
-    return Scaffold(appBar:AppBar(title:const Text('Entrenador científico')),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:children)));
+    return Scaffold(appBar:AppBar(title:const Text('Entrenador científico')),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)])));
   }
 }

@@ -13,6 +13,9 @@ void main(){
       return {'status':'analysis_only','summary':{'windows':{'last_7':{'observed_sessions':1,'observed_minutes':75,'power_samples':10,'hr_samples':20}}},
         'reasons':['Calendario pendiente'],'notice':'Solo lectura'};
     })));
+    expect(find.byKey(const ValueKey('coach-more')),findsOneWidget);
+    expect(find.byKey(const ValueKey('local-baseline')),findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('local-generate')));
     await tester.tap(find.byKey(const ValueKey('local-generate')));
     await tester.pumpAndSettle();
     expect(calls,[<String,dynamic>{}]);
@@ -32,6 +35,10 @@ void main(){
       return {'mode':'read_only_native_planning','status':'planning_review',
         'reasons':['Historial pendiente'],'season':[{'week_start':'2026-12-21','week_end':'2026-12-27','focus':'competition_review'}]};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('coach-more')));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-review')));
     await tester.tap(find.byKey(const ValueKey('local-review')));
     await tester.pumpAndSettle();
     expect(calls,[{'action':'review_plan'}]);
@@ -61,6 +68,7 @@ void main(){
         {'date':'2026-12-21','title':'Resistencia suave','minutes':30,'description':'Borrador sin objetivos numéricos'}],
         'next_week_start':'2026-12-21','next_week_end':'2026-12-27','draft_minutes':30};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('local-draft')));
     await tester.tap(find.byKey(const ValueKey('local-draft')));
     await tester.pumpAndSettle();
     final preview=find.byKey(const ValueKey('local-preview'));
@@ -72,6 +80,7 @@ void main(){
       await tester.pumpAndSettle();
     }
     expect(tester.widget<FilledButton>(preview).onPressed,isNotNull);
+    await tester.ensureVisible(preview);
     await tester.ensureVisible(preview);
     await tester.tap(preview);
     await tester.pumpAndSettle();
@@ -95,12 +104,18 @@ void main(){
         'week_start':'2026-12-21','ticket':'example','sessions':[{'title':'Sesión prevista','date':'2026-12-21','minutes':60}]};
       return {'mode':'baseline_archive','status':'archived','notice':'Referencia conservada'};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('coach-more')));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-baseline')));
     await tester.tap(find.byKey(const ValueKey('local-baseline')));
     await tester.pumpAndSettle();
     final submit=find.byKey(const ValueKey('baseline-submit'));
     expect(tester.widget<FilledButton>(submit).onPressed,isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('baseline-confirm')));
     await tester.tap(find.byKey(const ValueKey('baseline-confirm')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(calls.last,{'action':'confirm_baseline','ticket':'example','confirm':true});
@@ -121,6 +136,10 @@ void main(){
         'existing_sessions':[],'competitions':[]};
       return {'mode':'adaptive_preview','status':'review_required','adherence':{'planned_minutes':60,'observed_minutes':45,'unplanned_or_unlinked_activities':0},'sessions':[]};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('coach-more')));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-adapt')));
     await tester.tap(find.byKey(const ValueKey('local-adapt')));
     await tester.pumpAndSettle();
     final preview=find.byKey(const ValueKey('local-preview'));
@@ -128,15 +147,19 @@ void main(){
     for(final key in ['review-day-2026-12-21','calendar_reviewed','efforts_reviewed','load_reviewed','symptoms_none','missed_reviewed','unplanned_reviewed','other_load_reviewed','calendar_changes_reviewed']){
       final f=find.byKey(ValueKey(key));await tester.ensureVisible(f);await tester.tap(f);await tester.pumpAndSettle();
     }
+    await tester.ensureVisible(find.byKey(const ValueKey('outcome-p1')));
     await tester.tap(find.byKey(const ValueKey('outcome-p1')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Parcial').last);await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('links-p1')));
     await tester.tap(find.byKey(const ValueKey('links-p1')));await tester.pumpAndSettle();
     await tester.tap(find.text('Actividad de ejemplo'));await tester.pumpAndSettle();
     await tester.tap(find.text('Confirmar enlaces'));await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('adaptive-decision')));
     await tester.tap(find.byKey(const ValueKey('adaptive-decision')));await tester.pumpAndSettle();
     await tester.tap(find.text('Mantener sin aumentar el volumen').last);await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(preview).onPressed,isNotNull);
+    await tester.ensureVisible(preview);
     await tester.tap(preview);await tester.pumpAndSettle();
     expect(calls.last['action'],'preview_adaptation');
     expect(calls.last['session_outcomes'],[{'session_id':'p1','status':'partial','activity_ids':['a1']}]);
@@ -160,6 +183,7 @@ void main(){
         'sessions':[{'date':'2026-12-21','title':'Resistencia suave','minutes':30,'description':'Borrador','steps':[{'seconds':1800,'intensity':'active','target':'open'}]}]};
       return {'mode':'accepted_scientific_plan','status':'accepted','created':1,'remaining_sessions':1,'week_start':'2026-12-21'};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('local-draft')));
     await tester.tap(find.byKey(const ValueKey('local-draft')));
     await tester.pumpAndSettle();
     for(final key in ['review-day-2026-12-19','calendar_reviewed','efforts_reviewed','load_reviewed','symptoms_none']){
@@ -171,10 +195,12 @@ void main(){
     expect(find.text('Tramo suave · 1800 s · Sin objetivo numérico'),findsOneWidget);
     expect(tester.widget<FilledButton>(submit).onPressed,isNull);
     await tester.ensureVisible(find.byKey(const ValueKey('accept-confirm')));
+    await tester.ensureVisible(find.byKey(const ValueKey('accept-confirm')));
     await tester.tap(find.byKey(const ValueKey('accept-confirm')));await tester.pumpAndSettle();
     await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
     expect(calls.last,{'action':'accept_scientific_draft','offer':'offer-ticket','review':calls[1],'confirm':true});
     expect(find.text('Entrenamientos aceptados'),findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('view-accepted-plan')));
     await tester.ensureVisible(find.byKey(const ValueKey('view-accepted-plan')));
     await tester.tap(find.byKey(const ValueKey('view-accepted-plan')));
     expect(opened,DateTime(2026,12,21));
@@ -191,12 +217,15 @@ void main(){
       if(body['action']=='grant_recovery')return {'mode':'garmin_recovery','status':'waiting_sync','consented':true};
       return {'mode':'garmin_recovery','status':'revoked','consented':false};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('local-recovery')));
     await tester.tap(find.byKey(const ValueKey('local-recovery')));await tester.pumpAndSettle();
     final grant=find.byKey(const ValueKey('recovery-grant'));
     expect(tester.widget<FilledButton>(grant).onPressed,isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('recovery-consent')));
     await tester.tap(find.byKey(const ValueKey('recovery-consent')));await tester.pumpAndSettle();
     await tester.tap(grant);await tester.pumpAndSettle();
     expect(calls.last,{'action':'grant_recovery','consent':true,'own_account':true});
+    await tester.ensureVisible(find.byKey(const ValueKey('recovery-revoke')));
     await tester.tap(find.byKey(const ValueKey('recovery-revoke')));await tester.pumpAndSettle();
     await tester.tap(find.text('Revocar y borrar'));await tester.pumpAndSettle();
     expect(calls.last,{'action':'revoke_recovery','confirm':true});
@@ -214,6 +243,10 @@ void main(){
         'wellbeing_today':{'sleep':4},'load':{'7':{'recorded_minutes':60,'recorded_sessions':1}},
         'recovery':{'status':'no_current_snapshot'},'today_sessions':[{'title':'Sesión de hoy','minutes':45,'completed':false}]};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('coach-more')));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-joint-review')));
     await tester.tap(find.byKey(const ValueKey('local-joint-review')));await tester.pumpAndSettle();
     expect(calls,[{'action':'daily_joint_review'}]);
     expect(find.text('Revisión diaria'),findsOneWidget);
@@ -238,6 +271,7 @@ void main(){
       return {'mode':'daily_adaptation_preview','status':'review_only','action':'hold_for_review',
         'proposal':null,'blockers':['recent_calendar_incomplete'],'review_flags':[],'recovery_unknown':[]};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('local-daily-adapt')));
     await tester.tap(find.byKey(const ValueKey('local-daily-adapt')));await tester.pumpAndSettle();
     final submit=find.byKey(const ValueKey('daily-submit'));
     await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
@@ -267,6 +301,7 @@ void main(){
         'after':{'minutes':40,'steps':[{'seconds':2400,'intensity':'active'}]}}};
       return {'mode':'accepted_daily_adaptation','status':'accepted','as_of':'2026-12-21','before_minutes':60,'after_minutes':40};
     })));
+    await tester.ensureVisible(find.byKey(const ValueKey('local-daily-adapt')));
     await tester.tap(find.byKey(const ValueKey('local-daily-adapt')));await tester.pumpAndSettle();
     final preview=find.byKey(const ValueKey('daily-submit'));
     await tester.ensureVisible(preview);await tester.tap(preview);await tester.pumpAndSettle();

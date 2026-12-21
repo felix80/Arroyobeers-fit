@@ -1,4 +1,5 @@
 import 'activity_history.dart';
+import 'club_theme.dart';
 import 'local_coach.dart';
 import 'user_guide.dart';
 import 'training_focus.dart';
@@ -23,7 +24,7 @@ class CyclingApp extends StatelessWidget {
   const CyclingApp({super.key});
   @override Widget build(BuildContext context) => MaterialApp(
     title: 'Arroyobeers-fit', debugShowCheckedModeBanner: false,
-    theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff136b54)), scaffoldBackgroundColor: const Color(0xfff4f6f5)),
+    theme: clubTheme(),
     home: const ClubHome(),
   );
 }
@@ -98,7 +99,7 @@ class _ClubHomeState extends State<ClubHome> {
   List<dynamic> competitions=[];
   int performanceDays=30;
   Map<String,dynamic> performanceData={};
-  final names=['Inicio','Actividad','Plan','Entrenador','Club'];
+  static const navigationOrder=[0,3,1,2,4];
   final paths=['','activities/','workouts/','','events/'];
   @override void initState(){
     super.initState();
@@ -227,8 +228,14 @@ class _ClubHomeState extends State<ClubHome> {
     await sessionStore.clear();
     pendingSession=null;resetAccount();
   });
-  Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()));
-  Widget card(String title,String value,String caption)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.labelLarge),const SizedBox(height:8),Text(value,style:Theme.of(context).textTheme.headlineSmall),Text(caption)])));
+  Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,autocorrect:!secret,decoration:InputDecoration(labelText:label));
+  Widget metricTile(String label,String value,String caption,IconData icon)=>Card(child:Padding(
+    padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Icon(icon,color:ClubColours.green,size:20),const SizedBox(height:8),
+      Text(label,style:Theme.of(context).textTheme.labelLarge),
+      Text(value,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+      Text(caption,style:Theme.of(context).textTheme.bodySmall),
+    ])));
   Future<void> openPerformance(int days)=>run(()async{
     performanceData=demo?demoPerformance(days):Map<String,dynamic>.from(await api.call('performance/?days=$days'));
     performanceDays=days;showingPerformance=true;
@@ -267,31 +274,65 @@ class _ClubHomeState extends State<ClubHome> {
     if(showingPerformance)return PerformancePanel(data:performanceData,days:performanceDays,onPeriod:busy?null:openPerformance,onFtp:busy||demo?null:registerFtp,onHr:busy||demo?null:registerHr,onBack:()=>setState(()=>showingPerformance=false));
     final p=dashboard['profile']??{},w=dashboard['week']??{},next=dashboard['next_workout'];
     final wellbeing=dashboard['wellbeing'];
+    final focus=dashboard['training_focus'];
+    final goal=focus is Map?focus['next_goal']:null;
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Container(
         width:double.infinity,padding:const EdgeInsets.all(20),
-        decoration:BoxDecoration(color:const Color(0xff104b40),borderRadius:BorderRadius.circular(20)),
+        decoration:BoxDecoration(
+          gradient:const LinearGradient(colors:[ClubColours.deep,ClubColours.forest],begin:Alignment.topLeft,end:Alignment.bottomRight),
+          borderRadius:BorderRadius.circular(22)),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.headlineSmall?.copyWith(color:Colors.white)),
-          const SizedBox(height:12),
-          const Text('Últimos 7 días',style:TextStyle(color:Colors.white70)),
+          Row(children:[
+            Expanded(child:Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.titleLarge?.copyWith(color:Colors.white,fontWeight:FontWeight.w700))),
+            const ClubMark(size:42),
+          ]),
+          const SizedBox(height:18),
+          Container(width:32,height:3,decoration:BoxDecoration(color:ClubColours.amber,borderRadius:BorderRadius.circular(3))),
+          const SizedBox(height:8),
+          const Text('Próxima sesión',style:TextStyle(color:Colors.white70)),
+          const SizedBox(height:4),
+          Text(next?['title']?.toString()??'Sin sesiones previstas',style:Theme.of(context).textTheme.headlineSmall?.copyWith(color:Colors.white,fontWeight:FontWeight.w700)),
           const SizedBox(height:6),
-          Text('${hours(w['minutes'])} h',style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w700)),
-          Text("${w['activities']??0} actividades · ${w['distance_km']??0} km",style:const TextStyle(color:Colors.white)),
+          Text(next==null?'Consulta tu planificación':"${next['date']} · ${next['minutes']} min",style:const TextStyle(color:Colors.white70)),
+          const SizedBox(height:12),
+          FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:ClubColours.amber,foregroundColor:ClubColours.deep),
+            onPressed:busy?null:()=>run(()async{tab=2;showingCompetitions=false;entries=[];await load();}),
+            icon:const Icon(Icons.calendar_today_outlined),label:const Text('Ver calendario')),
         ])),
+      const SizedBox(height:16),
+      const ClubSectionTitle('Últimos 7 días'),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Row(children:[
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(w['minutes'] is num?'${hours(w['minutes'])} h':'—',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),
+          const Text('Tiempo registrado'),
+        ])),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(w['activities']==null?'—':"${w['activities']} sesiones",style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
+          Text(w['distance_km']==null?'—':"${w['distance_km']} km"),
+        ])),
+      ]))),
+      LayoutBuilder(builder:(context,c){
+        final width=c.maxWidth<300||MediaQuery.textScalerOf(context).scale(14)>19?c.maxWidth:(c.maxWidth-8)/2;
+        return Wrap(spacing:8,runSpacing:4,children:[
+          SizedBox(width:width,child:metricTile('FTP',p['ftp']==null?'—':'${p['ftp']} W','Perfil (no histórico)',Icons.bolt)),
+          SizedBox(width:width,child:metricTile('Carga TSS','${w['tss_known']??'—'}',w['activities']==null?'Sin datos':'${w['tss_coverage']??0}/${w['activities']} sesiones',Icons.insights)),
+        ]);
+      }),
       const SizedBox(height:8),
-      LayoutBuilder(builder:(context,constraints)=>Wrap(spacing:8,runSpacing:8,children:[for(final tile in [
-        card('FTP',p['ftp']==null?'—':'${p['ftp']} W','Perfil (no histórico)'),
-        card('Carga TSS','${w['tss_known']??'—'}','${w['tss_coverage']??0}/${w['activities']??0} sesiones'),
-      ]) SizedBox(width:(constraints.maxWidth-8)/2,child:tile)])),
-      const SizedBox(height:8),
-      FilledButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento')),
-      if(dashboard['training_focus'] is Map)TrainingFocus(data:dashboard['training_focus'],onCoach:busy?null:openLocalCoach,onGoals:busy?null:openCompetitions),
-      if(dashboard['overview'] is Map)TrainingOverview(data:dashboard['overview']),
-      if(wellbeing is Map)WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing),
-      const SizedBox(height:12),Text('Próxima sesión',style:Theme.of(context).textTheme.titleLarge),
-      Card(child:ListTile(leading:const Icon(Icons.directions_bike),title:Text(next?['title']??'Sin sesiones previstas'),subtitle:Text(next==null?'Revisa tu planificación desde Entrenador':'${next['date']} · ${next['minutes']} min'))),
-      const SizedBox(height:12),Text(dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades sincronizadas por el servidor.':'Garmin: sin datos conectados.')
+      SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:busy?null:()=>openPerformance(30),icon:const Icon(Icons.insights),label:const Text('Ver rendimiento'))),
+      if(wellbeing is Map)...[const SizedBox(height:12),WellbeingCard(data:wellbeing,onEdit:busy||demo?null:editWellbeing,onDelete:busy||demo?null:deleteWellbeing)],
+      if(focus is Map)Card(child:ExpansionTile(
+        key:const PageStorageKey('home-goals'),leading:const Icon(Icons.flag_outlined),title:const Text('Objetivos y planificación'),
+        subtitle:Text(goal is Map?goal['title']?.toString()??'Próxima competición':'Consulta tus competiciones'),
+        childrenPadding:const EdgeInsets.symmetric(horizontal:8),
+        children:[TrainingFocus(data:focus,onCoach:busy?null:openLocalCoach,onGoals:busy?null:openCompetitions)])),
+      if(dashboard['overview'] is Map)Card(child:ExpansionTile(
+        key:const PageStorageKey('home-load'),leading:const Icon(Icons.show_chart),title:const Text('Detalle de la carga reciente'),
+        childrenPadding:const EdgeInsets.symmetric(horizontal:8),children:[TrainingOverview(data:dashboard['overview'])])),
+      if(!demo&&dashboard['integrations'] is Map)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(
+        dashboard['integrations']?['garmin']=='personal_imported'?'Garmin: actividades importadas.':'Garmin: sin actividades importadas.',
+        style:Theme.of(context).textTheme.bodySmall)),
     ]);
   }
   Future<void> editWellbeing()async{
@@ -458,11 +499,20 @@ class _ClubHomeState extends State<ClubHome> {
   Widget planPage()=>MonthlyPlan(anchor:planMonth,workouts:entries,busy:busy,buildWorkout:workoutCard,
     onMove:(delta)=>setState(()=>planMonth=DateTime(planMonth.year,planMonth.month+delta,1)));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(names[tab],style:Theme.of(context).textTheme.headlineMedium),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
+    Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[ClubSectionTitle(tab==4?'Salidas del club':'Historial de actividades'),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
     if(tab==1&&!demo)garminProgress(),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     if(tab==1) ActivityHistory(entries:entries)
-    else for(final e in entries) Card(child:ListTile(title:Text(e['title']),subtitle:Text('${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos\n${e['notes']}'),trailing:tab==4?TextButton(onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),child:Text(e['joined']?'Salir':'Apuntarme')):null)),
+    else for(final e in entries) Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
+      crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(e['title']?.toString()??'',style:Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height:6),
+        Text("${e['date']} · ${e['distance_km']} km · ${e['attendance']} inscritos"),
+        if((e['notes']??'').toString().isNotEmpty)Text(e['notes'].toString()),
+        Align(alignment:Alignment.centerRight,child:TextButton(
+          onPressed:busy||demo?null:()=>run(()async{await api.call('events/${e['id']}/attendance/',method:'POST',body:{'joined':!e['joined']});await load();}),
+          child:Text(e['joined']?'Salir':'Apuntarme'))),
+      ]))),
     if(tab==1&&!demo&&activityOffset!=null)OutlinedButton(onPressed:busy||garminPending?null:()=>run(()=>loadActivities(more:true)),child:const Text('Ver más actividades')),
   ]);
   Widget coachPage()=>LocalCoachPage(
@@ -472,19 +522,24 @@ class _ClubHomeState extends State<ClubHome> {
   );
   @override Widget build(BuildContext context){
     final logged=!restoring&&(demo||api.token.isNotEmpty);
-    return Scaffold(appBar:AppBar(title:const Text('Arroyobeers-fit'),actions:[IconButton(icon:const Icon(Icons.help_outline),tooltip:'Manual de usuario',onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const UserGuide()))),if(logged)PopupMenuButton<String>(icon:const Icon(Icons.account_circle_outlined),tooltip:'Mi cuenta',enabled:!busy,onSelected:accountAction,itemBuilder:(_)=>[
+    return Scaffold(appBar:AppBar(title:const Row(children:[ClubMark(size:34),SizedBox(width:10),Flexible(child:Text('ARROYOBEERS',overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:18,fontWeight:FontWeight.w800,letterSpacing:.6)))]),actions:[IconButton(icon:const Icon(Icons.help_outline),tooltip:'Manual de usuario',onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const UserGuide()))),if(logged)PopupMenuButton<String>(icon:const Icon(Icons.account_circle_outlined),tooltip:'Mi cuenta',enabled:!busy,onSelected:accountAction,itemBuilder:(_)=>[
       PopupMenuItem(enabled:!demo,value:'profile',child:const ListTile(leading:Icon(Icons.person_outline),title:Text('Configurar usuario'))),
       const PopupMenuItem(value:'competitions',child:ListTile(leading:Icon(Icons.flag_outlined),title:Text('Mis competiciones'))),
       PopupMenuItem(enabled:!demo,value:'password',child:const ListTile(leading:Icon(Icons.lock_outline),title:Text('Cambiar contraseña'))),
       const PopupMenuDivider(),
       const PopupMenuItem(value:'logout',child:ListTile(leading:Icon(Icons.logout),title:Text('Cerrar sesión'))),
     ])]),
-      body:SafeArea(child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions':'login'),padding:const EdgeInsets.all(16),children:[
+      body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:740),child:ListView(key:ValueKey<String>(logged?'$tab-$showingPerformance-$showingCompetitions':'login'),padding:const EdgeInsets.all(16),children:[
         if(busy)const LinearProgressIndicator(),
         if(demo) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('MODO DEMO · Datos ficticios · Sin conexión · Solo lectura'))),
         if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
         if(restoring)const Padding(padding:EdgeInsets.all(24),child:Center(child:CircularProgressIndicator()))
-        else if(!logged)...[const Icon(Icons.directions_bike,size:64),const SizedBox(height:16),Text('Tu club, tus datos',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:16),if(pendingSession!=null)...[
+        else if(!logged)Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:ClubColours.forest,borderRadius:BorderRadius.circular(22)),child:Column(children:[
+            const ClubMark(size:78),const SizedBox(height:12),
+            Text('ARROYOBEERS FIT',style:Theme.of(context).textTheme.titleLarge?.copyWith(color:Colors.white,fontWeight:FontWeight.w800,letterSpacing:1)),
+            const SizedBox(height:6),const Text('Tu club, tus datos',style:TextStyle(color:Colors.white70)),
+          ])),const SizedBox(height:18),if(pendingSession!=null)...[
           Text('Sesión guardada: ${pendingSession!.username}'),
           FilledButton(onPressed:busy?null:()=>run(resumeSession),child:const Text('Reintentar conexión')),
           OutlinedButton(onPressed:busy?null:forgetSaved,child:const Text('Olvidar sesión guardada')),
@@ -492,10 +547,10 @@ class _ClubHomeState extends State<ClubHome> {
           field(server,'Servidor'),const SizedBox(height:12),field(username,'Usuario'),const SizedBox(height:12),field(password,'Contraseña',secret:true),
           CheckboxListTile(contentPadding:EdgeInsets.zero,value:remember,onChanged:busy?null:(v)=>setState(()=>remember=v??false),title:const Text('Mantener sesión iniciada'),subtitle:const Text('Solo en tu dispositivo personal.')),
           FilledButton(onPressed:busy?null:login,child:const Text('Entrar')),const SizedBox(height:8),OutlinedButton(onPressed:busy?null:enterDemo,child:const Text('Probar demostración sin conexión'))
-        ]]
+        ]])
         else if(showingCompetitions)competitionPage() else if(tab==0)home() else if(tab==3)coachPage() else if(tab==2)planPage() else feed()
-      ])),
-      bottomNavigationBar:logged?NavigationBar(selectedIndex:tab,onDestinationSelected:busy?null:(i)=>run(()async{garminPoll?.cancel();tab=i;showingPerformance=false;showingCompetitions=false;entries=[];await load();}),destinations:const [
-        NavigationDestination(icon:Icon(Icons.home_outlined),label:'Inicio'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month),label:'Plan'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'Club')]):null);
+      ])))),
+      bottomNavigationBar:logged?NavigationBar(selectedIndex:navigationOrder.indexOf(tab),onDestinationSelected:busy?null:(i)=>run(()async{garminPoll?.cancel();tab=navigationOrder[i];showingPerformance=false;showingCompetitions=false;entries=[];await load();}),destinations:const [
+        NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.monitor_heart_outlined),selectedIcon:Icon(Icons.monitor_heart),label:'Entrenador'),NavigationDestination(icon:Icon(Icons.directions_bike),label:'Actividad'),NavigationDestination(icon:Icon(Icons.calendar_month_outlined),selectedIcon:Icon(Icons.calendar_month),label:'Calendario'),NavigationDestination(icon:Icon(Icons.groups_outlined),selectedIcon:Icon(Icons.groups),label:'Club')]):null);
   }
 }

@@ -67,7 +67,7 @@ void main(){
     await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
     expect(find.text('Hola, rider'),findsOneWidget);
-    await tester.tap(find.text('Plan'));
+    await tester.tap(find.text('Calendario'));
     await tester.pumpAndSettle();
     expect(find.text('Salida prevista'),findsOneWidget);
     expect(find.text('Sesión del mes siguiente'),findsNothing);

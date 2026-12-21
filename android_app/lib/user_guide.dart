@@ -26,30 +26,30 @@ const guideSections=<GuideSection>[
     'Las actividades se agrupan por año y mes, de la más reciente a la más antigua. Toca el título o la flecha para desplegar u ocultar sus datos. Usa Ver más actividades para consultar fechas anteriores.',
   ]),
   GuideSection('Inicio y rendimiento',Icons.insights,[
-    'Inicio muestra los últimos siete días, tus objetivos y calendario semanal, carga reciente, diario de sensaciones y próxima sesión.',
+    'Inicio destaca tu próxima sesión y los últimos siete días. Despliega Objetivos y planificación o Detalle de la carga reciente para consultar el resto.',
     'Ver rendimiento permite consultar 30, 90 o 365 días, evolución semanal, carga, zonas, potencia y pulso. Las mejores potencias son medias continuas observadas en los datos importados, no récords absolutos ni una prueba de FTP.',
     'TSS, CTL, ATL y TSB son estimaciones derivadas de potencia con datos disponibles. TRIMP es una medida de carga por pulso muestreado y no equivale a TSS. Un guion indica dato ausente, no cero. La cobertura puede ser parcial.',
   ]),
   GuideSection('Competiciones y calendario',Icons.flag_outlined,[
-    'Desde Mi cuenta → Mis competiciones o Inicio → Mis objetivos, añade el nombre, fecha, modalidad, distancia, desnivel y prioridad A (principal), B (secundaria) o C (preparación).',
-    'Plan muestra el calendario mensual y la lista de sesiones del mes visible. Usa las flechas para cambiar de mes. Cada sesión se puede editar, borrar o descargar como FIT.',
+    'Desde Mi cuenta → Mis competiciones o Inicio → Objetivos y planificación → Mis objetivos, añade el nombre, fecha, modalidad, distancia, desnivel y prioridad A (principal), B (secundaria) o C (preparación).',
+    'Calendario muestra el calendario mensual y la lista de sesiones del mes visible. Usa las flechas para cambiar de mes. Cada sesión se puede editar, borrar o descargar como FIT.',
     'Inicio calcula la cuenta atrás de la siguiente competición y de la principal. Los avisos de descanso o duración comparan el plan con los límites de tu perfil. No son un diagnóstico ni una predicción de rendimiento.',
   ]),
   GuideSection('Entrenador científico (integración)',Icons.analytics_outlined,[
-    'Desde Inicio → Consultar entrenador científico o Entrenador. Configura tu perfil y sincroniza tus actividades con el método existente.',
+    'Desde Entrenador o Inicio → Objetivos y planificación. Las revisiones menos frecuentes están en Otras herramientas de planificación. Configura tu perfil y sincroniza tus actividades con el método existente.',
     'Pulsa Analizar mi historial. El servidor calcula duración registrada y cobertura de muestras de potencia y FC de los últimos 7, 30 y 90 días cerrados.',
     'Pulsa Revisar planificación para consultar el esquema conceptual de temporada y los requisitos de revisión. No crea entrenamientos ni establece intensidad o volumen.',
     'La ausencia de una actividad no equivale a descanso. La calibración histórica y la generación de planes están pendientes de validación. Recuperación Garmin requiere autorización separada y habilitación del piloto en el servidor; muestra observaciones de sueño, VFC nocturna y FC en reposo de las últimas 28 fechas cerradas, sin decidir intensidad ni recuperación. Puedes revocar y borrar la copia activa.',
-    'Conservar referencia semanal guarda una copia de fechas y duración del calendario de la próxima semana, antes de iniciarla. No modifica Plan ni permite sustituir esa referencia. Revisar y adaptar semana anterior compara la última semana cerrada con su referencia, enlaces y resultados declarados; solo propone mantener o reducir la carga sin objetivos numéricos ni guardado automático. Puedes aceptar explícitamente el borrador resultante si supera todos los controles.',
-    'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. Revisa los pasos, confirma y pulsa Aceptar y añadir a Plan. Se conserva la referencia semanal; en Plan puedes descargar los FIT. Si ya hay una referencia de esa semana, no se acepta otro borrador.',
+    'Conservar referencia semanal guarda una copia de fechas y duración del calendario de la próxima semana, antes de iniciarla. No modifica el calendario ni permite sustituir esa referencia. Revisar y adaptar semana anterior compara la última semana cerrada con su referencia, enlaces y resultados declarados; solo propone mantener o reducir la carga sin objetivos numéricos ni guardado automático. Puedes aceptar explícitamente el borrador resultante si supera todos los controles.',
+    'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. Revisa los pasos, confirma y pulsa Aceptar y añadir al calendario. Se conserva la referencia semanal; en Calendario puedes descargar los FIT. Si ya hay una referencia de esa semana, no se acepta otro borrador.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
-    'En Plan → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
+    'En Calendario → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
     'En un Garmin compatible, transfiere el FIT al dispositivo según su procedimiento (por ejemplo, por USB a Garmin/NewFiles en fēnix 6). No hay envío automático a Garmin Connect; verifica el entrenamiento en el dispositivo.',
   ]),
   GuideSection('Seguimiento y sensaciones',Icons.favorite_border,[
     'Desde Inicio puedes registrar voluntariamente sueño, piernas, estrés y motivación. La escala va de 1 (menos favorable) a 5 (más favorable); deja vacío lo que no conozcas.',
-    'Los registros previos de seguimiento se conservan; la nueva pestaña Plan se centra en consultar y editar los entrenamientos previstos.',
+    'Los registros previos de seguimiento se conservan; la nueva pestaña Calendario se centra en consultar y editar los entrenamientos previstos.',
     'RPE expresa esfuerzo percibido. El diario no es un examen médico ni una puntuación automática de preparación. El entrenador local considera las percepciones recientes.',
   ]),
   GuideSection('Club, privacidad y ayuda',Icons.help_outline,[
@@ -67,7 +67,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.22.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.23.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(

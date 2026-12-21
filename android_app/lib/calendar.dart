@@ -41,7 +41,7 @@ class MonthlyPlan extends StatelessWidget {
       final today=date==isoDay(DateTime.now());
       return Semantics(label:'$date, $count entrenamientos',child:Container(
         key:ValueKey('calendar-day-$date'),
-        margin:const EdgeInsets.all(1),height:44,
+        margin:const EdgeInsets.all(1),constraints:const BoxConstraints(minHeight:44),padding:const EdgeInsets.symmetric(vertical:6),
         decoration:BoxDecoration(
           borderRadius:BorderRadius.circular(8),
           color:inMonth&&count>0?theme.colorScheme.primaryContainer:theme.colorScheme.surface,
@@ -55,6 +55,7 @@ class MonthlyPlan extends StatelessWidget {
     }
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Calendario de entrenamiento',style:theme.textTheme.titleLarge),
+      Card(child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
       Row(children:[
         IconButton(tooltip:'Mes anterior',onPressed:busy?null:()=>onMove(-1),icon:const Icon(Icons.chevron_left)),
         Expanded(child:Text('${months[anchor.month-1]} ${anchor.year}',key:const ValueKey('plan-month'),textAlign:TextAlign.center,style:theme.textTheme.titleMedium)),
@@ -62,6 +63,7 @@ class MonthlyPlan extends StatelessWidget {
       ]),
       Row(children:[for(final n in ['L','M','X','J','V','S','D'])Expanded(child:Text(n,textAlign:TextAlign.center))]),
       for(var week=0;week<weeks;week++)Row(children:[for(var d=0;d<7;d++)Expanded(child:cell(dayOffset(start,week*7+d)))]),
+      ]))),
       const SizedBox(height:16),
       Text('Entrenamientos del mes',style:theme.textTheme.titleLarge),
       if(monthRows.isEmpty&&!busy)const Padding(padding:EdgeInsets.symmetric(vertical:16),child:Text('No hay entrenamientos en este mes.')),
