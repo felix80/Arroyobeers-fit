@@ -45,6 +45,8 @@ class MainActivity : FlutterActivity() {
     private var saveResult: MethodChannel.Result? = null
     private var saveBytes: ByteArray? = null
     private val saveRequest = 4817
+    private val photoRequest = 4818
+    private var photoResult: MethodChannel.Result? = null
 
     private val sessionAlias = "arroyobeers.session.v1"
     private val sessionFile get() = AtomicFile(File(noBackupFilesDir, "session.v1"))
@@ -114,6 +116,24 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arroyobeers/external").setMethodCallHandler { call, result ->
             when (call.method) {
+                "pickAvatar" -> {
+                    if (photoResult != null) {
+                        result.error("PHOTO_BUSY", "El selector ya está abierto.", null)
+                    } else {
+                        photoResult = result
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
+                            }
+                            startActivityForResult(intent, photoRequest)
+                        } catch (e: Exception) {
+                            photoResult = null
+                            result.error("PHOTO_FAILED", "No se pudo abrir el selector.", null)
+                        }
+                    }
+                }
                 "saveFit" -> {
                     val filename = call.argument<String>("name")
                     val bytes = call.argument<ByteArray>("bytes")
@@ -144,6 +164,37 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == photoRequest) {
+            val result = photoResult
+            photoResult = null
+            if (result == null) return
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return
+            }
+            val uri = data.data ?: return
+            // No persistent URI permission, no filesystem copy; bound the input.
+            Thread {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16384)
+                        while (true) {
+                            val n = stream.read(buffer)
+                            if (n < 0) break
+                            require(out.size() + n <= 4 * 1024 * 1024)
+                            out.write(buffer, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException()
+                    require(bytes.isNotEmpty())
+                    runOnUiThread { result.success(bytes) }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("PHOTO_FAILED", "Usa una foto de hasta 4 MB.", null) }
+                }
+            }.start()
+            return
+        }
         if (requestCode != saveRequest) return
         val result = saveResult
         val bytes = saveBytes

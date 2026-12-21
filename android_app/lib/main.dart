@@ -1,3 +1,5 @@
+import 'member_profile.dart';
+import 'garmin_connection.dart';
 import 'activity_history.dart';
 import 'club_theme.dart';
 import 'local_coach.dart';
@@ -284,7 +286,7 @@ class _ClubHomeState extends State<ClubHome> {
           borderRadius:BorderRadius.circular(22)),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
-            Expanded(child:Text('Hola, ${dashboard['username']??''}',style:Theme.of(context).textTheme.titleLarge?.copyWith(color:Colors.white,fontWeight:FontWeight.w700))),
+            Expanded(child:Text('Hola, ${(dashboard['nickname']??'').toString().isNotEmpty?dashboard['nickname']:dashboard['username']??''}',style:Theme.of(context).textTheme.titleLarge?.copyWith(color:Colors.white,fontWeight:FontWeight.w700))),
             const ClubMark(size:42),
           ]),
           const SizedBox(height:18),
@@ -387,8 +389,21 @@ class _ClubHomeState extends State<ClubHome> {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Contraseña cambiada. Entra con la nueva contraseña.')));
     });
   }
+  Future<void> openPersonalPage({required bool garmin})async{
+    if(demo||busy||api.token.isEmpty||Uri.parse(api.base).scheme!='https')return;
+    final ownerToken=api.token, ownerBase=api.base;
+    Future<dynamic> privateRequest(String path,String method,Map<String,dynamic>? body)async{
+      if(api.token!=ownerToken||api.base!=ownerBase)throw StateError('Sesión cambiada');
+      return api.call(path,method:method,body:body);
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>garmin
+      ?GarminConnectionPage(request:privateRequest):MemberProfilePage(request:privateRequest)));
+    if(mounted&&api.token==ownerToken&&!garmin&&tab==0)await run(load);
+  }
   void accountAction(String action){
     if(action=='profile'){editProfile();}
+    else if(action=='member'){openPersonalPage(garmin:false);}
+    else if(action=='garmin'){openPersonalPage(garmin:true);}
     else if(action=='competitions'){openCompetitions();}
     else if(action=='password'){changePassword();}
     else if(action=='logout'){logout();}
@@ -523,6 +538,8 @@ class _ClubHomeState extends State<ClubHome> {
   @override Widget build(BuildContext context){
     final logged=!restoring&&(demo||api.token.isNotEmpty);
     return Scaffold(appBar:AppBar(title:const Row(children:[ClubMark(size:34),SizedBox(width:10),Flexible(child:Text('ARROYOBEERS',overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:18,fontWeight:FontWeight.w800,letterSpacing:.6)))]),actions:[IconButton(icon:const Icon(Icons.help_outline),tooltip:'Manual de usuario',onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const UserGuide()))),if(logged)PopupMenuButton<String>(icon:const Icon(Icons.account_circle_outlined),tooltip:'Mi cuenta',enabled:!busy,onSelected:accountAction,itemBuilder:(_)=>[
+      PopupMenuItem(enabled:!demo,value:'member',child:const ListTile(leading:Icon(Icons.account_circle_outlined),title:Text('Mi perfil'))),
+      PopupMenuItem(enabled:!demo,value:'garmin',child:const ListTile(leading:Icon(Icons.watch_outlined),title:Text('Conexión Garmin'))),
       PopupMenuItem(enabled:!demo,value:'profile',child:const ListTile(leading:Icon(Icons.person_outline),title:Text('Configurar usuario'))),
       const PopupMenuItem(value:'competitions',child:ListTile(leading:Icon(Icons.flag_outlined),title:Text('Mis competiciones'))),
       PopupMenuItem(enabled:!demo,value:'password',child:const ListTile(leading:Icon(Icons.lock_outline),title:Text('Cambiar contraseña'))),

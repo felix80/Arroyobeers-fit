@@ -14,14 +14,17 @@ const guideSections=<GuideSection>[
     'Puedes probar la demostración sin conexión: sus datos son ficticios y no se guardan cambios.',
   ]),
   GuideSection('Configurar mi perfil',Icons.person_outline,[
+    'Mi cuenta → Mi perfil: elige una foto JPEG, PNG o WebP (hasta 4 MB y 20 megapíxeles) y escribe tu apodo, de hasta 32 caracteres. Pulsa Guardar perfil. Puedes quitar la foto o borrar el apodo. Tu usuario de acceso no cambia. La foto se reduce y se elimina su metadata; en esta versión es privada. Las copias anteriores pueden conservarse en las copias de seguridad.',
     'Menú Mi cuenta (arriba a la derecha) → Configurar usuario. Indica tu experiencia, objetivos, horas semanales, días de descanso, tiempo disponible por día y sensores que realmente utilizas.',
     'En el mismo menú puedes cambiar tu contraseña o cerrar sesión. Al cambiarla, se revocan las sesiones y debes volver a entrar.',
     'Si conoces tu FTP y sus fechas de vigencia, regístralos en Inicio → Ver rendimiento → Registrar FTP histórico. El FTP de perfil no rellena automáticamente el pasado.',
     'Si entrenas por pulso, registra los umbrales cardíacos individuales solo si los conoces. No inventes valores para completar zonas. Puedes entrenar por sensaciones (RPE) sin potenciómetro.',
   ]),
   GuideSection('Garmin y mis actividades',Icons.directions_bike,[
-    'La sincronización personal Garmin se ejecuta en el servidor cuando el administrador la ha configurado para esa cuenta. Graba y sincroniza tu salida con Garmin Connect como de costumbre; después consulta Actividad.',
-    'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio aún no se puede activar desde Android.',
+    'Mi cuenta → Conexión Garmin permite consultar el estado de la conexión personal cuando el administrador habilita la nueva integración. Si todavía no está habilitada, conserva la sincronización anterior.',
+    'Si no hay conexión o la clave fue rechazada, introduce tu clave API personal (no tu contraseña Garmin), confirma que es tu propia cuenta y, si ya tienes historial, confirma que corresponde al mismo titular. Pulsa Conectar y verificar. El servidor comprueba la clave en segundo plano; nunca la devuelve ni se muestra cuando es válida. Usa Actualizar estado o Verificar conexión si es necesario.',
+    'Puedes desconectar Garmin mediante confirmación explícita. Se detiene la sincronización y se retira la clave; las actividades importadas se conservan. La recuperación de sueño y VFC requiere autorización independiente desde Entrenador.',
+    'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio requiere que el servidor esté actualizado y habilitado.',
     'Actividad → Actualizar solicita todo el historial de ciclismo de Garmin, sin restricción de fechas. La primera sincronización puede tardar; permanece en segundo plano aunque salgas de la pantalla. Las actividades existentes no se duplican.',
     'Las actividades se agrupan por año y mes, de la más reciente a la más antigua. Toca el título o la flecha para desplegar u ocultar sus datos. Usa Ver más actividades para consultar fechas anteriores.',
   ]),
@@ -67,7 +70,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.23.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.24.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(

@@ -4,3 +4,4 @@ psycopg[binary]>=3.2,<4
 gunicorn>=23,<24
 fitdecode==0.11.0
 cryptography>=44,<51
+Pillow>=11.3,<13

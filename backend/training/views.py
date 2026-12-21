@@ -16,7 +16,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.permissions import AllowAny
 from .authentication import expired
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing,MemberIdentity
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
 from .metrics import performance
 from .analytics import advanced_analytics, recent_overview, observed_records
@@ -127,7 +127,7 @@ def dashboard(request):
     next_workout=Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()
     records=wellbeing_rows(request.user,today,28)
     return Response({
-        "username":request.user.username,"profile":ProfileSerializer(p).data,
+        "username":request.user.username,"nickname":MemberIdentity.objects.filter(user=request.user).values_list("nickname",flat=True).first() or "", "profile":ProfileSerializer(p).data,
         "week":{**overview["current"],"period_days":7},"overview":overview,
         "wellbeing":{"today":str(today),"records":records},
         "training_focus":training_focus(request.user,p,today,include_titles=True),

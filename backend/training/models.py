@@ -242,3 +242,9 @@ class ScientificLearningConsent(models.Model):
     generation = models.CharField(max_length=64,editable=False)
     scope = models.CharField(max_length=64,editable=False)
     granted_at = models.DateTimeField(auto_now_add=True)
+
+class MemberIdentity(models.Model):
+    """Optional club identity, separate from login and physiological profile."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    nickname = models.CharField(max_length=32, blank=True, default="")
+    avatar = models.BinaryField(null=True, blank=True, editable=False)
