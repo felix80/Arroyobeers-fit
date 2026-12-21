@@ -54,10 +54,10 @@ def connection(request):
         return perform(lambda:jobs.disconnect(request.user,explicit_confirmation=True))
     if set(body)=={"operation"} and body["operation"]=="recheck":
         return perform(lambda:jobs.enqueue(request.user,"recheck"),code=202)
-    if set(body)=={"operation","api_key","own_account_confirmed"} and body["operation"]=="connect":
+    if set(body) in ({"operation","api_key","own_account_confirmed"},{"operation","api_key","own_account_confirmed","same_account_confirmed"}) and body["operation"]=="connect":
         from .garmin_personal import valid_key
-        if body["own_account_confirmed"] is True and valid_key(body["api_key"]):
-            return perform(lambda:jobs.enqueue(request.user,"connect",candidate=body["api_key"],own_account_confirmed=True),code=202)
+        if body["own_account_confirmed"] is True and valid_key(body["api_key"]) and type(body.get("same_account_confirmed",False)) is bool:
+            return perform(lambda:jobs.enqueue(request.user,"connect",candidate=body["api_key"],own_account_confirmed=True,same_account_confirmed=body.get("same_account_confirmed",False)),code=202)
     return Response({"status":"invalid"},status=400)
 
 
@@ -68,3 +68,43 @@ def history_response(request):
     if request.method=="POST":
         return perform(lambda:jobs.enqueue(request.user,"sync"),code=202)
     return perform(lambda:jobs.history_status(request.user))
+
+
+@api_view(["GET","POST"])
+@authentication_classes([ExpiringTokenAuthentication])
+@parser_classes([JSONParser])
+@throttle_classes([GarminIndividualThrottle])
+def preferences(request):
+    if not permitted(request):return unavailable()
+    if request.query_params:return Response({"status":"invalid"},status=400)
+    from . import garmin_individual_preferences as prefs
+    if request.method=="GET":return perform(lambda:prefs.status(request.user))
+    body=request.data
+    if (not isinstance(body,dict) or set(body)!={"scope","enabled","confirm"}
+        or body["scope"] not in prefs.SCOPES or type(body["enabled"]) is not bool
+        or body["confirm"] is not True):
+        return Response({"status":"invalid"},status=400)
+    return perform(lambda:prefs.set_scope(request.user,body["scope"],body["enabled"],confirmed=True))
+
+
+@api_view(["GET","POST","DELETE"])
+@authentication_classes([ExpiringTokenAuthentication])
+@parser_classes([JSONParser])
+@throttle_classes([GarminIndividualThrottle])
+def recovery(request):
+    if not permitted(request):return unavailable()
+    if request.query_params:return Response({"status":"invalid"},status=400)
+    from django.utils import timezone
+    from .garmin_wellness import recovery_status,grant_recovery,revoke_recovery
+    from cycling_engine import InputError
+    try:
+        if request.method=="GET":return Response(recovery_status(request.user,timezone.localdate()))
+        body=request.data
+        if not isinstance(body,dict):return Response({"status":"invalid"},status=400)
+        if request.method=="POST" and body=={"consent":True,"own_account":True} and all(v is True for v in body.values()):
+            return Response(grant_recovery(request.user,timezone.localdate(),{"action":"grant_recovery",**body}))
+        if request.method=="DELETE" and set(body)=={"confirm"} and body["confirm"] is True:
+            return Response(revoke_recovery(request.user,{"action":"revoke_recovery",**body}))
+        return Response({"status":"invalid"},status=400)
+    except (InputError,OSError,ValueError,TypeError):
+        return Response({"status":"unavailable"},status=409)

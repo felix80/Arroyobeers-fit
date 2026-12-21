@@ -10,7 +10,7 @@ Group=felix
 WorkingDirectory=/home/felix/arroyobeers-fit/backend
 EnvironmentFile=/home/felix/.config/arroyobeers-fit/server.env
 Environment=HOME=/home/felix
-ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/python manage.py sync_garmin_individual --max-jobs 3
+ExecStart=/home/felix/arroyobeers-fit/backend/.venv/bin/python manage.py sync_garmin_individual --max-jobs 3 --enqueue-due
 TimeoutStartSec=20min
 UMask=0077
 NoNewPrivileges=true

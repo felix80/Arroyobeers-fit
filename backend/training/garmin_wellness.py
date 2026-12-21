@@ -32,17 +32,31 @@ def load_recovery_key():
 
 
 def _allowed(user,cfg):
-    return settings.GARMIN_RECOVERY_ENABLED and not settings.GARMIN_INDIVIDUAL_ENABLED and not settings.DEBUG and user.is_active and not user.is_superuser and user.username.lower()!="demo" and cfg["username"]==user.username
+    return (settings.GARMIN_RECOVERY_ENABLED and not settings.DEBUG and user.is_active and not user.is_superuser
+            and user.username.lower()!="demo" and cfg["username"]==user.username
+            and bool(cfg.get("individual_generation"))==settings.GARMIN_INDIVIDUAL_ENABLED)
 
 
 def _binding(user,cfg,key):
-    return hmac.new(key,json.dumps([VERSION,user.pk,user.username,cfg["api_key"]],separators=(",",":")).encode(),hashlib.sha256).hexdigest()
+    parts=[VERSION,user.pk,user.username,cfg["api_key"]]
+    if cfg.get("individual_generation"):parts.extend(["individual",cfg["individual_generation"]])
+    return hmac.new(key,json.dumps(parts,separators=(",",":")).encode(),hashlib.sha256).hexdigest()
 
 
 def _context(user):
-    if not settings.GARMIN_RECOVERY_ENABLED or settings.GARMIN_INDIVIDUAL_ENABLED or settings.DEBUG or not user.is_active or user.is_superuser or user.username.lower()=="demo":return None
+    if not settings.GARMIN_RECOVERY_ENABLED or settings.DEBUG or not user.is_active or user.is_superuser or user.username.lower()=="demo":return None
     try:
-        cfg=load_config()
+        if settings.GARMIN_INDIVIDUAL_ENABLED:
+            from .garmin_credentials import CredentialError,owner,storage,own_row
+            from .garmin_individual import cancellation_pending
+            try:
+                u=owner(user);root,vkey=storage()
+                row=own_row(root,vkey,u)
+                if row is None or row["state"]=="rejected" or cancellation_pending(root,u):return None
+                cfg={"username":u.username,"api_key":row["api_key"],"individual_generation":row["generation"]}
+            except CredentialError:return None
+        else:
+            cfg=load_config()
         if not _allowed(user,cfg):return None
         key=load_recovery_key()
         return cfg,key,_binding(user,cfg,key)
@@ -266,6 +280,18 @@ def sync_recovery(client,user,cfg,today=None):
     if not _anchor_matches(user,row,key):return "consent_anchor_missing"
     if row.as_of is not None and row.as_of>=today:return "already_current"
     generation=row.generation
+    if settings.GARMIN_INDIVIDUAL_ENABLED:
+        # Even if the provider adapter catches a failed request, do not issue
+        # subsequent health requests without checking live authorization again.
+        underlying=client
+        class ConsentClient:
+            def _get(self,path,limit):
+                current=GarminRecoveryConsent.objects.filter(user=user,generation=generation).first()
+                fresh=_context(user)
+                if current is None or fresh is None or not hmac.compare_digest(fresh[2],binding) or not _anchor_matches(user,current,key):
+                    raise InputError("Recovery authorization changed")
+                return underlying._get(path,limit)
+        client=ConsentClient()
     report=_minimal(fetch_recovery(PersonalHealthAdapter(client),user.pk,user.pk,str(today-timedelta(days=28)),
                                     str(today-timedelta(days=1)),str(today),consented=True),today)
     with _anchor_lock(user),transaction.atomic():

@@ -389,6 +389,10 @@ def local_coach(request):
             return Response({"detail":"Solicitud no válida."},status=400)
         return Response(daily_review(request.user,timezone.localdate()),headers={"Cache-Control":"no-store"})
     if isinstance(body,dict) and body.get("action") in ("recovery_status","grant_recovery","revoke_recovery"):
+        from django.conf import settings
+        if settings.GARMIN_INDIVIDUAL_ENABLED:
+            from .garmin_individual_api import permitted
+            if not permitted(request):return Response({"status":"unavailable"},status=503)
         from .garmin_wellness import recovery_status,grant_recovery,revoke_recovery
         try:
             if body["action"]=="recovery_status":

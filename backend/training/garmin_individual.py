@@ -22,7 +22,8 @@ from .garmin_queue import COUNTS, lock
 from .maintenance import private_dir, private_file
 
 JOB_NAME=re.compile(r"([1-9][0-9]*)\.job")
-OPS=("connect","recheck","sync")
+OPS=("connect","recheck","sync","recent")
+SYNC_OPS=("sync","recent")
 PENDING=("queued","running")
 TERMINAL=("completed","partial","rejected","retry","unavailable","cancelled")
 QUEUE_TTL=timedelta(hours=1)
@@ -115,7 +116,7 @@ def stamp():
 
 
 def queue_fresh(j):
-    ttl=SYNC_QUEUE_TTL if j["operation"]=="sync" else QUEUE_TTL
+    ttl=SYNC_QUEUE_TTL if j["operation"] in SYNC_OPS else QUEUE_TTL
     return timedelta(0)<=timezone.now()-parse_datetime(j["submitted"])<ttl
 
 
@@ -127,8 +128,10 @@ def read_job(root,key,uid):
             raise ValueError()
         data=p.read_bytes()
         j=json.loads(AESGCM(key).decrypt(data[:12],data[12:],aad(uid)))
-        if set(j)!={"binding","operation","status","submitted","updated","generation","candidate","counts"}:
-            raise ValueError()
+        fields={"binding","operation","status","submitted","updated","generation","candidate","counts"}
+        if set(j) not in (fields,fields|{"same_account_confirmed"}):raise ValueError()
+        j.setdefault("same_account_confirmed",False)
+        if type(j["same_account_confirmed"]) is not bool:raise ValueError()
         if (j["operation"] not in OPS or j["status"] not in PENDING+TERMINAL
             or not isinstance(j["binding"],str)
             or any(not timezone.is_aware(parse_datetime(j[k])) for k in ("submitted","updated"))
@@ -204,11 +207,11 @@ def history_status(user):
     u=vault.owner(user)
     root,key=vault.storage()
     j=current_job(root,key,u)
-    return public_job(j if j and j["operation"]=="sync" else None)
+    return public_job(j if j and j["operation"] in SYNC_OPS else None)
 
 
-def enqueue(user,operation,*,candidate=None,own_account_confirmed=False):
-    if operation not in OPS or (operation=="connect" and
+def enqueue(user,operation,*,candidate=None,own_account_confirmed=False,same_account_confirmed=False):
+    if type(same_account_confirmed) is not bool or operation not in OPS or (operation=="connect" and
        (own_account_confirmed is not True or not valid_key(candidate))) or (operation!="connect" and candidate is not None):
         raise vault.CredentialError("Solicitud inválida.")
     u=vault.owner(user)
@@ -229,12 +232,16 @@ def enqueue(user,operation,*,candidate=None,own_account_confirmed=False):
                 raise Busy("Espera antes de reintentar la verificación.")
         if operation!="connect" and row is None:
             raise vault.CredentialError("Conecta primero tu cuenta Garmin.")
-        if operation=="sync" and row["state"]=="rejected":
+        if operation in SYNC_OPS and row["state"]=="rejected":
             raise vault.CredentialError("Revisa la conexión Garmin.")
+        if operation=="recent":
+            from .garmin_individual_preferences import due,mark_queued
+            if not due(root,key,u):raise Busy("Sincronización periódica no pendiente.")
         j={"binding":vault.binding(u),"operation":operation,"status":"queued",
            "submitted":stamp(),"updated":stamp(),"generation":row["generation"] if row else None,
-           "candidate":candidate,"counts":{k:0 for k in COUNTS}}
+           "candidate":candidate,"counts":{k:0 for k in COUNTS},"same_account_confirmed":same_account_confirmed}
         write_job(root,key,u.pk,j)
+        if operation=="recent":mark_queued(root,key,u)
         return public_job(j)
 
 
@@ -256,6 +263,11 @@ class BoundedClient:
     def __init__(self,client,guard):
         self.client,self.guard=client,guard
         self.downloads=0
+    def _get(self,*args,**kwargs):
+        self.guard()
+        result=self.client._get(*args,**kwargs)
+        self.guard()
+        return result
     def search(self,*args,**kwargs):
         self.guard()
         result=self.client.search(*args,**kwargs)
@@ -296,7 +308,7 @@ def run_one(root,key,uid):
             if (row["generation"] if row else None)!=j["generation"]:
                 raise vault.CredentialError("Conexión modificada.")
             if j["operation"]=="connect":
-                result=vault.connect_locked(root,key,u,candidate)
+                result=vault.connect_locked(root,key,u,candidate,same_account_confirmed=j["same_account_confirmed"])
                 state="completed" if result.get("saved") else result["status"]
             elif j["operation"]=="recheck":
                 result=vault.recheck_locked(root,key,u)
@@ -308,6 +320,10 @@ def run_one(root,key,uid):
                 def guard():
                     vault.owner(u)
                     if cancellation_pending(root,u):raise Cancelled()
+                    if j["operation"]=="recent":
+                        from .garmin_individual_preferences import active
+                        d=active(root,key,u)
+                        if not d or not d["periodic"]:raise Cancelled()
                     if time.monotonic()>=deadline:raise YieldBatch()
                 try:
                     guard()
@@ -330,18 +346,30 @@ def run_one(root,key,uid):
                     counts=values
                     if sum(counts.values())%5==0:
                         j=finish(root,key,uid,j,"running",counts)
-                counts=sync(BoundedClient(client,guard),u,days=None,on_progress=progress,progress_every=1)
-                state="partial" if counts.get("skipped") else "completed"
+                bounded=BoundedClient(client,guard)
+                from .garmin_wellness import sync_recovery
+                cfg={"username":u.username,"api_key":row["api_key"],"individual_generation":row["generation"]}
+                try:sync_recovery(bounded,u,cfg)
+                except Exception:pass # separate health status; no secret or health logs
+                guard()
+                from .garmin_individual_preferences import capture_hook
+                series_unavailable=False
+                try:hook=capture_hook(root,key,u)
+                except (OSError,ValueError,vault.CredentialError):
+                    hook=None;series_unavailable=True
+                counts=sync(bounded,u,days=14 if j["operation"]=="recent" else None,
+                            on_progress=progress,progress_every=1,series_capture=hook)
+                state="partial" if counts.get("skipped") or counts.get("series_failed") or series_unavailable else "completed"
             if state not in TERMINAL:state="unavailable"
         except YieldBatch:
-            state="queued" if counts.get("imported",0)+counts.get("linked",0)>0 and not counts.get("skipped") else "partial"
+            state="queued" if counts.get("imported",0)+counts.get("linked",0)>0 and not counts.get("skipped") and not counts.get("series_failed") else "partial"
         except Cancelled:
             state="cancelled"
         except (vault.CredentialError,GarminError):
-            state="partial" if j["operation"]=="sync" else "unavailable"
+            state="partial" if j["operation"] in SYNC_OPS else "unavailable"
         except Exception:
             # Do not expose provider exceptions or any arguments in job status.
-            state="partial" if j["operation"]=="sync" else "unavailable"
+            state="partial" if j["operation"] in SYNC_OPS else "unavailable"
         if cancellation_pending(root,u):
             settle_cancellation(root,key,u)
             return "cancelled"
@@ -389,4 +417,24 @@ def run_pending(max_jobs=20):
             try:state=run_one(root,key,uid)
             except (vault.CredentialError,OSError,ValueError):state="unavailable"
             totals[state]=totals.get(state,0)+1
+    return totals
+
+
+def enqueue_due():
+    """Only generation-bound, separately opted-in accounts; no network here."""
+    from .garmin_individual_preferences import due
+    root,key=vault.storage()
+    totals={"periodic_queued":0,"periodic_unavailable":0}
+    for p in root.iterdir():
+        if not vault.FILE.fullmatch(p.name):continue
+        u=get_user_model().objects.filter(pk=int(p.stem),is_active=True,is_superuser=False).first()
+        if u is None or u.username.lower()=="demo":continue
+        try:
+            if not due(root,key,u):continue
+            before=own_job(root,key,u)
+            if before and before["status"] in PENDING:continue
+            queued=enqueue(u,"recent")
+            if queued["status"]=="queued":totals["periodic_queued"]+=1
+        except Busy:continue
+        except (vault.CredentialError,ValueError,OSError):totals["periodic_unavailable"]+=1
     return totals

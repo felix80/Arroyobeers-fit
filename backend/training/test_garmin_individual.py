@@ -255,3 +255,124 @@ class GarminIndividualIntegration(TestCase):
     def test_isolated_benchmark_worker_refuses_real_settings(self):
         with self.assertRaises(CommandError):
             call_command("trial_garmin_individual","--synthetic-only","--isolated-worker")
+
+    def test_scoped_periodic_recent_and_revocation(self):
+        from . import garmin_individual_preferences as prefs
+        self.enqueue();jobs.run_pending()
+        self.assertEqual(jobs.enqueue_due()["periodic_queued"],0)
+        url="/api/garmin-preferences/"
+        self.assertEqual(self.api.post(url,{"scope":"periodic","enabled":True,"confirm":False},format="json",secure=True).status_code,400)
+        r=self.api.post(url,{"scope":"periodic","enabled":True,"confirm":True},format="json",secure=True)
+        self.assertEqual(r.json(),{"periodic":True,"series":False})
+        self.assertEqual(jobs.enqueue_due()["periodic_queued"],1)
+        self.assertEqual(jobs.enqueue_due()["periodic_queued"],0)
+        self.search.side_effect=lambda *args: []
+        self.assertEqual(jobs.run_pending(),{"completed":1})
+        self.assertIsNotNone(self.search.call_args.args[1])
+        self.assertEqual(jobs.enqueue_due()["periodic_queued"],0)
+        with patch("training.garmin_individual.timezone.now",return_value=timezone.now()+timedelta(hours=2)):
+            self.assertEqual(jobs.enqueue_due()["periodic_queued"],1)
+            prefs.set_scope(self.a,"periodic",False,confirmed=True)
+            self.search.reset_mock()
+            self.assertEqual(jobs.run_pending(),{"cancelled":1})
+            self.search.assert_not_called()
+        self.assertFalse(prefs.status(self.b)["periodic"])
+
+    def test_individual_recovery_consent_separate_and_generation_bound(self):
+        from .test_garmin_wellness import FakeHealthAPI
+        from .models import GarminRecoveryConsent
+        self.enqueue();jobs.run_pending()
+        self.search.side_effect=lambda *args: []
+        health=FakeHealthAPI(timezone.localdate())
+        recoverykey=self.root.parent/"health.key";recoverykey.write_bytes(os.urandom(32));recoverykey.chmod(0o600)
+        url="/api/garmin-recovery/"
+        with patch("training.garmin_wellness.KEY_PATH",recoverykey),patch.object(PersonalAPI,"_get",autospec=True,side_effect=lambda c,p,l:health._get(p,l)) as network:
+            self.history("post");jobs.run_pending();network.assert_not_called()
+            self.assertEqual(self.api.post(url,{"consent":True,"own_account":True},format="json",secure=True).json()["status"],"waiting_sync")
+            self.history("post");jobs.run_pending()
+            self.assertEqual(network.call_count,3)
+            row=GarminRecoveryConsent.objects.get(user=self.a)
+            self.assertNotIn(b"sleep_seconds",bytes(row.ciphertext))
+            self.assertEqual(self.api.get(url,secure=True).json()["coverage"],{"sleep":28,"hrv":28,"daily":28})
+            self.history("post");jobs.run_pending()
+            self.assertEqual(network.call_count,3)
+            self.as_user(self.b)
+            self.assertNotIn("recent",self.api.get(url,secure=True).json())
+            self.as_user(self.a)
+            vault.connect(self.a,self.key_b,own_account_confirmed=True)
+            self.assertEqual(self.api.get(url,secure=True).json()["status"],"binding_changed")
+            self.assertEqual(self.api.delete(url,{"confirm":True},format="json",secure=True).json()["status"],"revoked")
+            self.assertFalse(GarminRecoveryConsent.objects.exists())
+
+    def test_individual_recovery_revocation_between_requests(self):
+        from .test_garmin_wellness import FakeHealthAPI
+        from .models import GarminRecoveryConsent
+        self.enqueue();jobs.run_pending();self.search.side_effect=lambda *args:[]
+        recoverykey=self.root.parent/"health.key";recoverykey.write_bytes(os.urandom(32));recoverykey.chmod(0o600)
+        url="/api/garmin-recovery/"
+        def revoke():
+            self.assertEqual(self.api.delete(url,{"confirm":True},format="json",secure=True).status_code,200)
+        health=FakeHealthAPI(timezone.localdate(),callback=revoke)
+        with patch("training.garmin_wellness.KEY_PATH",recoverykey),patch.object(PersonalAPI,"_get",autospec=True,side_effect=lambda c,p,l:health._get(p,l)) as network:
+            self.api.post(url,{"consent":True,"own_account":True},format="json",secure=True)
+            self.history("post");jobs.run_pending()
+            self.assertEqual(network.call_count,1)
+            self.assertFalse(GarminRecoveryConsent.objects.exists())
+
+    def test_archive_only_with_explicit_consent(self):
+        from . import garmin_individual_preferences as prefs
+        from .models import ActivitySeries
+        from .activity_series import read_series
+        self.enqueue();jobs.run_pending()
+        archivekey=self.root.parent/"archive.key";archivekey.write_bytes(os.urandom(32));archivekey.chmod(0o600)
+        entries=[{"activityId":1}]
+        self.search.side_effect=lambda c,s,e,o,l:entries[o:o+l]
+        self.download.side_effect=lambda c,i:sample_fit(seconds=3600+int(i),records=[100,200])
+        with patch("training.activity_series.KEY_PATH",archivekey):
+            self.history("post");jobs.run_pending()
+            self.assertEqual(ActivitySeries.objects.count(),0)
+            prefs.set_scope(self.a,"series",True,confirmed=True)
+            entries.append({"activityId":2})
+            self.history("post");jobs.run_pending()
+            row=ActivitySeries.objects.get()
+            self.assertEqual(row.activity.garmin_activity_id,"2")
+            self.assertIsNotNone(read_series(self.a.pk,row.activity_id,archivekey.read_bytes()))
+            self.assertIsNone(read_series(self.b.pk,row.activity_id,archivekey.read_bytes()))
+            prefs.set_scope(self.a,"series",False,confirmed=True)
+            entries.append({"activityId":3})
+            self.history("post");jobs.run_pending()
+            self.assertEqual(ActivitySeries.objects.count(),1)
+            self.assertEqual(Activity.objects.count(),3)
+
+    def test_supervised_migration_idempotence_and_history_confirmation(self):
+        from datetime import date
+        Activity.objects.create(user=self.a,source="garmin",garmin_activity_id="10",
+                                date=date(2026,1,1),title="synthetic",minutes=10)
+        with self.assertRaises(vault.CredentialError):
+            vault.connect(self.a,self.key_a,own_account_confirmed=True)
+        with patch("training.management.commands.migrate_garmin_individual.load_config",return_value={"username":self.a.username,"api_key":self.key_a}):
+            with self.assertRaises(CommandError):call_command("migrate_garmin_individual",self.a.username)
+            args=["--consent-own-account","--legacy-worker-stopped"]
+            with self.assertRaises(CommandError):call_command("migrate_garmin_individual",self.b.username,*args)
+            call_command("migrate_garmin_individual",self.a.username,*args)
+            root,key=vault.storage();before=vault.own_row(root,key,self.a)["generation"]
+            call_command("migrate_garmin_individual",self.a.username,*args)
+            self.assertEqual(vault.own_row(root,key,self.a)["generation"],before)
+        self.auth.assert_called_once()
+        with self.assertRaises(vault.CredentialError):
+            vault.connect(self.a,self.key_b,own_account_confirmed=True)
+
+    def test_prepare_private_keys_no_replacement(self):
+        from .models import GarminRecoveryConsent
+        health=self.root.parent/"health.key";series=self.root.parent/"series.key"
+        with patch("training.management.commands.prepare_garmin_individual.KEY_PATH",health),patch("training.garmin_wellness.KEY_PATH",health),patch("training.activity_series.KEY_PATH",series):
+            call_command("prepare_garmin_individual","--initialize")
+            self.assertEqual(health.stat().st_mode&0o777,0o600)
+            self.assertEqual(series.stat().st_mode&0o777,0o600)
+            prior=health.read_bytes()
+            call_command("prepare_garmin_individual","--initialize")
+            self.assertEqual(health.read_bytes(),prior)
+            GarminRecoveryConsent.objects.create(user=self.a,credential_binding="a"*64,generation="b"*64)
+            health.unlink()
+            with self.assertRaises(CommandError):call_command("prepare_garmin_individual","--initialize")
+            self.assertFalse(health.exists())

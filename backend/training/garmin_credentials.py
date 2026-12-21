@@ -167,20 +167,24 @@ def ensure_unique(root,key,u,api_key):
             raise CredentialError("La clave no está disponible para esta cuenta.")
 
 
-def connect(user,api_key,*,own_account_confirmed=False):
+def connect(user,api_key,*,own_account_confirmed=False,same_account_confirmed=False):
     """Verify before committing; failed replacement preserves existing connection."""
     if own_account_confirmed is not True or not valid_key(api_key):
         raise CredentialError("Confirma tu cuenta e introduce una clave válida.")
     u=owner(user)
     root,key=storage()
     with lock(root,f"{u.pk}.lock"):
-        return connect_locked(root,key,u,api_key)
+        return connect_locked(root,key,u,api_key,same_account_confirmed=same_account_confirmed)
 
 
-def connect_locked(root,key,u,api_key):
+def connect_locked(root,key,u,api_key,*,same_account_confirmed=False):
     """Trusted worker: caller holds owner's vault lock."""
     u=owner(u)
-    own_row(root,key,u)
+    previous=own_row(root,key,u)
+    from .models import Activity
+    if (previous is None or not hmac.compare_digest(previous["api_key"],api_key)) and same_account_confirmed is not True:
+        if Activity.objects.filter(user=u,source="garmin").exists():
+            raise CredentialError("Confirma que corresponde a la misma cuenta del historial.")
     with lock(root,"registry.lock"):
         ensure_unique(root,key,u,api_key)
     state=provider_check(api_key)

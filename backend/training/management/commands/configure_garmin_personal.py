@@ -14,6 +14,8 @@ class Command(BaseCommand):
     def add_arguments(self,parser):
         parser.add_argument("username")
     def handle(self,*args,**opts):
+        if settings.GARMIN_INDIVIDUAL_ENABLED:
+            raise CommandError("Modo individual activo; no se modifica la conexión antigua.")
         if settings.DEBUG:
             raise CommandError("Configura el entorno privado de producción antes de introducir credenciales personales.")
         username=opts["username"]
