@@ -248,3 +248,44 @@ class MemberIdentity(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     nickname = models.CharField(max_length=32, blank=True, default="")
     avatar = models.BinaryField(null=True, blank=True, editable=False)
+
+
+class ClubChallenge(models.Model):
+    """Voluntary club comparison, not a training prescription."""
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=80)
+    description = models.CharField(max_length=500, blank=True)
+    metric = models.CharField(max_length=16, choices=[("distance","Distancia"),("elevation","Desnivel"),("minutes","Tiempo"),("pedal_time","Pedaladas por tiempo"),("power_time","Potencia por tiempo")])
+    duration_s = models.PositiveIntegerField(null=True, blank=True)
+    target = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(100000)])
+    start = models.DateField()
+    end = models.DateField()
+    cancelled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start","-pk"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end__gte=models.F("start")),name="challenge_ordered_dates"),
+            models.CheckConstraint(condition=models.Q(target__range=(1,100000)),name="challenge_target_range"),
+            models.CheckConstraint(condition=(models.Q(metric__in=("pedal_time","power_time"),duration_s__isnull=False,duration_s__range=(5,3600)) | models.Q(metric__in=("distance","elevation","minutes"),duration_s__isnull=True)),name="challenge_duration_for_metric"),
+        ]
+
+
+class ChallengeParticipant(models.Model):
+    challenge = models.ForeignKey(ClubChallenge, on_delete=models.CASCADE, related_name="participants")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["challenge","user"],name="challenge_unique_participant")]
+
+
+class ChallengeActivity(models.Model):
+    participant = models.ForeignKey(ChallengeParticipant, on_delete=models.CASCADE, related_name="shared")
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE)
+    measured_value = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, editable=False)
+    source_digest = models.CharField(max_length=64, blank=True, default="", editable=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["participant","activity"],name="challenge_unique_activity")]

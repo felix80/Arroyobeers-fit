@@ -56,7 +56,11 @@ const guideSections=<GuideSection>[
     'RPE expresa esfuerzo percibido. El diario no es un examen médico ni una puntuación automática de preparación. El entrenador local considera las percepciones recientes.',
   ]),
   GuideSection('Club, privacidad y ayuda',Icons.help_outline,[
-    'Club muestra eventos compartidos y permite indicar asistencia. Tus competiciones personales, actividades, sensaciones y consultas pertenecen a tu cuenta.',
+    'Club muestra las salidas compartidas y permite indicar asistencia. En Desafíos del club puedes crear un reto con nombre, fechas y objetivo: distancia, desnivel, tiempo acumulado, pedaladas por tiempo o potencia por tiempo. El reto dura hasta 90 días. Cualquier socio puede crearlo y la inscripción es voluntaria.',
+    'Acepta un desafío para consultar la clasificación. Vincula individualmente las actividades Garmin que quieras compartir dentro del periodo. No se comparten rutas, pulso, series FIT, recuperación, fotos ni credenciales: solo apodo (o alias de socio), número de registros y resultado. Sin registros no significa cero.',
+    'En los retos por tiempo elige una duración fija de 5 a 3600 segundos. Se compara el mejor intervalo continuo válido de los FIT archivados: pedaladas estimadas a partir de la cadencia o vatios medios absolutos. No se rellenan muestras ausentes ni se cruzan pausas. Potenciómetros y sensores distintos no están homologados entre sí. No es una prueba de FTP ni una indicación de realizar esfuerzos máximos.',
+    'Puedes compartir registros hasta siete días después de finalizar el reto. Puedes retirarlos o abandonar el desafío incluso después de su cierre. Quien lo creó puede cancelarlo; se retiran los resultados, pero las actividades originales se conservan. Los desafíos no modifican tu plan de entrenamiento.',
+    'Tus competiciones personales, actividades no compartidas, sensaciones y consultas pertenecen a tu cuenta.',
     'Si no conecta, comprueba Internet, el servidor HTTPS y las credenciales. Si el servidor está caído, avisa al administrador; no cambies el puerto ni desactives la seguridad.',
     'Si una actualización de depuración presenta un conflicto de firma, consulta al administrador antes de desinstalar. La actividad guardada en el servidor no se elimina al desinstalar, pero sí podrás perder los datos locales de sesión.',
     'El club sigue en fase piloto. Antes de activar la sincronización de otros socios, debe resolverse su autorización Garmin y verificarse el aislamiento de datos.',
@@ -70,7 +74,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.24.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.25.0\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(

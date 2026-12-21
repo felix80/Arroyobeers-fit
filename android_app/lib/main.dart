@@ -1,3 +1,4 @@
+import 'challenges.dart';
 import 'member_profile.dart';
 import 'garmin_connection.dart';
 import 'activity_history.dart';
@@ -400,6 +401,15 @@ class _ClubHomeState extends State<ClubHome> {
       ?GarminConnectionPage(request:privateRequest):MemberProfilePage(request:privateRequest)));
     if(mounted&&api.token==ownerToken&&!garmin&&tab==0)await run(load);
   }
+  Future<void> openChallenges()async{
+    if(demo||busy||api.token.isEmpty||Uri.parse(api.base).scheme!='https')return;
+    final ownerToken=api.token, ownerBase=api.base;
+    Future<dynamic> request(String path,String method,Map<String,dynamic>? body)async{
+      if(api.token!=ownerToken||api.base!=ownerBase)throw StateError('Sesión cambiada');
+      return api.call(path,method:method,body:body);
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ClubChallengesPage(request:request)));
+  }
   void accountAction(String action){
     if(action=='profile'){editProfile();}
     else if(action=='member'){openPersonalPage(garmin:false);}
@@ -515,6 +525,7 @@ class _ClubHomeState extends State<ClubHome> {
     onMove:(delta)=>setState(()=>planMonth=DateTime(planMonth.year,planMonth.month+delta,1)));
   Widget feed()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Wrap(spacing:12,runSpacing:8,alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,children:[ClubSectionTitle(tab==4?'Salidas del club':'Historial de actividades'),if(tab==1) FilledButton.icon(key:const ValueKey('update-garmin-history'),onPressed:busy||demo||garminPending?null:updateGarmin,icon:const Icon(Icons.sync),label:const Text('Actualizar'))]),
+    if(tab==4)Card(child:ListTile(leading:const Icon(Icons.emoji_events_outlined),title:const Text('Desafíos del club'),subtitle:const Text('Crea retos y consulta tus resultados'),trailing:const Icon(Icons.chevron_right),onTap:busy||demo?null:openChallenges)),
     if(tab==1&&!demo)garminProgress(),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
     if(tab==1) ActivityHistory(entries:entries)
