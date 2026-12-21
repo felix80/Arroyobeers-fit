@@ -3,6 +3,7 @@ from datetime import timedelta
 from cycling_engine import InputError
 from cycling_planner.planner import session
 from datetime import date
+from .season_week import roadmap, interval_slot, easy_roles
 
 BLOCKS = {"tempo": (8, 76, 85), "threshold": (5, 95, 100), "vo2": (2, 105, 110)}
 
@@ -24,6 +25,8 @@ def options(snapshot, today):
     mode={"power":"power","heart_rate":"hr"}.get(preference)
     reason="Esfuerzo libre según tu preferencia." if preference=="rpe" else "Sin preferencia de intensidad. Puedes elegir un sensor disponible."
     selected="open"
+    if profile.get("experience")=="beginner":
+        choices={k:v for k,v in choices.items() if k not in BLOCKS}
     if mode:
         label="potencia" if mode=="power" else "pulso"
         if mode in references:
@@ -58,16 +61,14 @@ def structure(snapshot, today, review, basis, rows, user=None):
     candidates=[r for r in rows if r["minutes"]>=50]
     if hard and not candidates:
         raise InputError("Falta una sesión de 50 minutos")
-    selected=max(candidates,key=lambda r:r["minutes"]) if hard else None
+    selected=interval_slot(rows) if hard else None
     race=upcoming(snapshot,today)
+    phase=roadmap(today,snapshot["competitions"])[0]
     out=[]
-    if hard and race and focus=="specificity_review":
-        # Place sustained work on a long day, shorter repeats on a suitable weekday.
-        if race["discipline"]=="mtb" and kind=="vo2":
-            selected=min(candidates,key=lambda r:r["minutes"])
     original=sum(r["minutes"] for r in rows)
     longest=max(rows,key=lambda r:r["minutes"])
     capped=False
+    easy_index=0
     for index,row in enumerate(rows):
         minutes=row["minutes"]
         recovery=kind=="deload" or focus=="post_event_review"
@@ -112,8 +113,12 @@ def structure(snapshot, today, review, basis, rows, user=None):
             item.update(title=available["choices"][kind],steps=steps,
                         description=f"{repeats} bloque(s) de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
             item["description"]+=(" Plantilla completa tras sesión enlazada y valorada." if full else " Versión reducida. Falta una sesión comparable completada y valorada con esfuerzo de 1 a 7 en los últimos 28 días.")
-        if race and row is longest:
-            item["description"]+=" "+course(race)
+        if row is not selected and not recovery:
+            easy_roles(item,row is longest,easy_index,snapshot["profile"],race,phase["tag"]=="specific")
+            easy_index+=1
+        if race and row is longest and not recovery and race["date"]>=row["date"]:
+            if phase["tag"]=="specific" and (race.get("distance_km") or 0)>=100:
+                item["description"]+=" Ensaya la alimentación prevista para la prueba."
             item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
         out.append(item)
     total=sum(r["minutes"] for r in out)
@@ -129,7 +134,13 @@ def structure(snapshot, today, review, basis, rows, user=None):
         reason+=f" Disponibilidad · {weekly} min. Menor volumen de las semanas cerradas revisadas · {budget['baseline_minutes']} min."
     if ref.get("source")=="profile":
         reason+=f" FTP del perfil · {ref['watts']} W, solo para este borrador."
-    basis.update(target_mode=mode,template=kind,original_minutes=original,explanation=reason,
+    if hard:
+        reason+=f" Intervalos el {selected['date']}. Se prioriza separar los esfuerzos y conservar la salida larga."
+    if budget.get("cap_minutes") is not None:
+        unused=budget["cap_minutes"]-total-budget.get("existing_minutes",0)-budget.get("race_minutes",0)
+        if unused>0:
+            reason+=f" Quedan {unused} min sin asignar. El límite es un máximo, no una cuota."
+    basis.update(week_focus=phase["label"],target_mode=mode,template=kind,original_minutes=original,explanation=reason,
                  planned_minutes=total)
     return out
 
@@ -138,19 +149,6 @@ def upcoming(snapshot,today):
     start=today+timedelta(days=7-today.weekday())
     return min((e for e in snapshot["competitions"] if e["date"]>=str(start) and e["priority"] in ("A","B")),
                key=lambda e:(e["date"],e["priority"]),default=None)
-
-
-def course(race):
-    if not race:
-        return "Sin prueba principal próxima."
-    distance = race["distance_km"] or 0
-    ascent = race["elevation_m"] or 0
-    terrain = "Practica la técnica en terreno conocido." if race["discipline"]=="mtb" else "Practica un ritmo regular."
-    if distance and ascent/distance >= 15:
-        terrain += " Elige un recorrido con subidas y regula el esfuerzo."
-    if distance >= 100:
-        terrain += " Ensaya la alimentación y la posición para una salida larga."
-    return terrain
 
 
 def weekly_context(user, today):
@@ -200,6 +198,7 @@ def recommend(user, snapshot, today, planning, existing):
     week=outline(today,start,events(planning["events"]),1)["weeks"][0]
     focus=week["focus"]
     result["focus"]=focus
+    result["roadmap"]=roadmap(today,snapshot["competitions"])
     race=next((e for e in planning["events"] if e["id"]==week["next_primary_event_id"]),None)
     if race:
         result["horizon"]=f"Prueba A · {race['date']} · {week['days_from_week_end_to_primary']} días desde el domingo de la semana propuesta."
@@ -210,6 +209,10 @@ def recommend(user, snapshot, today, planning, existing):
                            "Orienta el recorrido de la salida principal. La fase se calcula con las pruebas A y las competiciones inmediatas. "
                            +result.get("horizon",""))
     if result["suggested"]=="open":return result
+    if near and near["priority"]=="B" and result["roadmap"][0]["tag"]=="specific" and snapshot["profile"].get("experience")=="advanced":
+        race=dict(near,discipline="mtb_other" if near["discipline"]=="mtb" else near["discipline"])
+        if focus=="aerobic_foundation_review":
+            focus="specificity_review"
     mode=result["suggested"].split("/")[0]
     wb=snapshot["wellbeing"] or {}
     scores=[wb.get(k) or 0 for k in ("sleep","legs","motivation","stress")]

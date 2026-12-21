@@ -454,6 +454,11 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           for(final row in r['competitions']??[])
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
           for(final note in r['weekly_context']??[]) Text(note.toString()),
+          if(config?['roadmap'] is List)
+            ExpansionTile(title:const Text('Próximas seis semanas'),subtitle:const Text('Orientación sin guardar sesiones'),children:[
+              for(final week in config!['roadmap'])
+                ListTile(dense:true,title:Text(week['label'].toString()),subtitle:Text("${week['start']} — ${week['end']}")),
+            ]),
           if(config?['horizon']!=null)Text(config!['horizon'].toString()),
           if(config?['focus']!=null)Text(focuses[config!['focus']]??'Revisión semanal',style:Theme.of(context).textTheme.titleMedium),
           if(config?['reason']!=null)Text("Propuesta inicial · ${config!['reason']}"),
@@ -547,6 +552,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
             if(targeted)...[
               Text("${basis['target_mode']=='power'?'Potencia':'Pulso'} · ${focuses[basis['focus']]??'Semana revisada'}"),
+              if(basis['week_focus']!=null)Text("Trabajo de la semana · ${basis['week_focus']}"),
               if(basis['explanation']!=null)Text(basis['explanation']),
               if(basis['original_minutes']!=null&&basis['original_minutes']!=r['draft_minutes'])
                 Text("Antes del ajuste · ${basis['original_minutes']} min. Después · ${r['draft_minutes']} min."),
