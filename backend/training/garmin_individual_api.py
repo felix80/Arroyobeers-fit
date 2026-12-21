@@ -28,7 +28,9 @@ def unavailable():
 
 
 def perform(fn,*,code=200):
-    try:return Response(fn(),status=code)
+    try:
+        result=fn()
+        return Response(result,status=202 if result.get("status")=="disconnect_pending" else code)
     except jobs.Busy:return Response({"status":"busy","message":"Hay una operación pendiente o en curso. Reintenta más tarde."},status=409)
     except CredentialError:return Response({"status":"unavailable","message":"Revisa la conexión Garmin o consulta al administrador."},status=409)
     except (OSError,ValueError,TypeError):return unavailable()

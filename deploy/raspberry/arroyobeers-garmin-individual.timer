@@ -1,0 +1,10 @@
+[Unit]
+Description=Procesar solicitudes Garmin individuales pendientes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+Unit=arroyobeers-garmin-individual.service
+
+[Install]
+WantedBy=timers.target

@@ -26,12 +26,80 @@ OPS=("connect","recheck","sync")
 PENDING=("queued","running")
 TERMINAL=("completed","partial","rejected","retry","unavailable","cancelled")
 QUEUE_TTL=timedelta(hours=1)
+SYNC_QUEUE_TTL=timedelta(hours=24)
 ATTEMPT_INTERVAL=timedelta(seconds=30)
 RUN_SECONDS=300
+DOWNLOADS_PER_TURN=25
+CANCEL_NAME=re.compile(r"([1-9][0-9]*)\.cancel")
 
 
 class Busy(vault.CredentialError):
     pass
+
+
+class Cancelled(Exception):
+    pass
+
+
+class YieldBatch(Exception):
+    pass
+
+
+def cancellation_path(root,uid):
+    return root/f"{uid}.cancel"
+
+
+def read_cancellation(root,uid):
+    p=cancellation_path(root,uid)
+    try:
+        private_file(p)
+        if p.stat().st_nlink!=1 or p.stat().st_size>512:raise ValueError()
+        d=json.loads(p.read_text())
+        if set(d)!={"binding"} or not isinstance(d["binding"],str):
+            raise ValueError()
+        return d["binding"]
+    except FileNotFoundError:
+        if not p.is_symlink():return None
+        raise vault.CredentialError("Cancelación incoherente.") from None
+    except (OSError,ValueError,TypeError):
+        raise vault.CredentialError("Cancelación incoherente.") from None
+
+
+def request_cancellation(root,u):
+    # Separate short lock: never wait for provider network while accepting a request.
+    with lock(root,f"{u.pk}.cancel.lock"):
+        old=read_cancellation(root,u.pk)
+        if old is not None and old!=vault.binding(u):
+            raise vault.CredentialError("Cancelación incoherente.")
+        fd,tmp=tempfile.mkstemp(prefix=".cancel-",dir=root)
+        try:
+            with os.fdopen(fd,"w") as f:
+                json.dump({"binding":vault.binding(u)},f);f.flush();os.fsync(f.fileno())
+            os.replace(tmp,cancellation_path(root,u.pk))
+            vault.fsync_dir(root)
+        finally:
+            if os.path.exists(tmp):os.unlink(tmp)
+
+
+def cancellation_pending(root,u):
+    marker=read_cancellation(root,u.pk)
+    if marker is not None and marker!=vault.binding(u):
+        raise vault.CredentialError("Cancelación incoherente.")
+    return marker is not None
+
+
+def settle_cancellation(root,key,u):
+    # Caller holds owner lock. Do not remove the marker until credential
+    # and queued candidate have both been removed.
+    with lock(root,f"{u.pk}.cancel.lock"):
+        if not cancellation_pending(root,u):return None
+        j=own_job(root,key,u)
+        if j:finish(root,key,u.pk,j,"cancelled")
+        result=vault.disconnect_locked(root,key,u)
+        cancellation_path(root,u.pk).unlink()
+        vault.fsync_dir(root)
+        return result
+
 
 
 def job_path(root,uid):
@@ -44,6 +112,11 @@ def aad(uid):
 
 def stamp():
     return timezone.now().isoformat()
+
+
+def queue_fresh(j):
+    ttl=SYNC_QUEUE_TTL if j["operation"]=="sync" else QUEUE_TTL
+    return timedelta(0)<=timezone.now()-parse_datetime(j["submitted"])<ttl
 
 
 def read_job(root,key,uid):
@@ -122,6 +195,8 @@ def connection_status(user):
     u=vault.owner(user)
     root,key=vault.storage()
     j=current_job(root,key,u)
+    if cancellation_pending(root,u):
+        return {"status":"disconnect_pending","show_key_input":False,"can_recheck":False,"job":public_job(j)}
     return {**vault.safe_status(vault.own_row(root,key,u)),"job":public_job(j)}
 
 
@@ -141,9 +216,10 @@ def enqueue(user,operation,*,candidate=None,own_account_confirmed=False):
     with lock(root,f"{u.pk}.lock",blocking=False) as free:
         if not free:raise Busy("Hay una operación en curso.")
         u=vault.owner(u)
+        if cancellation_pending(root,u):raise Busy("Desconexión pendiente.")
         j=own_job(root,key,u)
         row=vault.own_row(root,key,u)
-        if j and j["status"]=="queued" and timedelta(0)<=timezone.now()-parse_datetime(j["submitted"])<QUEUE_TTL:
+        if j and j["status"]=="queued" and queue_fresh(j):
             if j["operation"]==operation and operation!="connect":return public_job(j)
             raise Busy("Hay una solicitud pendiente.")
         if j and j["status"]=="running":
@@ -166,17 +242,20 @@ def disconnect(user,*,explicit_confirmation=False):
     if explicit_confirmation is not True:raise vault.CredentialError("Confirma la desconexión.")
     u=vault.owner(user)
     root,key=vault.storage(allow_disabled=True)
+    request_cancellation(root,u)
     with lock(root,f"{u.pk}.lock",blocking=False) as free:
-        if not free:raise Busy("Hay una operación en curso. Reintenta al terminar.")
+        if not free:
+            return {"status":"disconnect_pending","live_credential_removed":False,
+                    "backups_erased":False,"provider_key_revoked":False}
         u=vault.owner(u)
-        j=own_job(root,key,u)
-        if j:finish(root,key,u.pk,j,"cancelled")
-        return vault.disconnect_locked(root,key,u)
+        result=settle_cancellation(root,key,u)
+        return result if result is not None else vault.safe_status(vault.own_row(root,key,u))
 
 
 class BoundedClient:
     def __init__(self,client,guard):
         self.client,self.guard=client,guard
+        self.downloads=0
     def search(self,*args,**kwargs):
         self.guard()
         result=self.client.search(*args,**kwargs)
@@ -184,6 +263,8 @@ class BoundedClient:
         return result
     def download(self,*args,**kwargs):
         self.guard()
+        if self.downloads>=DOWNLOADS_PER_TURN:raise YieldBatch()
+        self.downloads+=1
         result=self.client.download(*args,**kwargs)
         self.guard()
         return result
@@ -192,21 +273,25 @@ class BoundedClient:
 def run_one(root,key,uid):
     with lock(root,f"{uid}.lock",blocking=False) as free:
         if not free:return "busy"
+        u=get_user_model().objects.filter(pk=uid,is_active=True,is_superuser=False).first()
+        if u is not None and cancellation_pending(root,u):
+            settle_cancellation(root,key,u)
+            return "cancelled"
         j=read_job(root,key,uid)
         if not j:return "idle"
         if j["status"]=="running":
             finish(root,key,uid,j,"partial")
             return "partial"
         if j["status"]!="queued":return "idle"
-        u=get_user_model().objects.filter(pk=uid,is_active=True,is_superuser=False).first()
         if (u is None or u.username.lower()=="demo" or j["binding"]!=vault.binding(u)
-            or not timedelta(0)<=timezone.now()-parse_datetime(j["submitted"])<QUEUE_TTL):
+            or not queue_fresh(j)):
             finish(root,key,uid,j,"cancelled")
             return "cancelled"
         candidate=j["candidate"]
         j=finish(root,key,uid,j,"running") # discard pending key from disk before provider call
         counts={}
         try:
+            if cancellation_pending(root,u):raise Cancelled()
             row=vault.own_row(root,key,u)
             if (row["generation"] if row else None)!=j["generation"]:
                 raise vault.CredentialError("Conexión modificada.")
@@ -222,7 +307,8 @@ def run_one(root,key,uid):
                 deadline=time.monotonic()+RUN_SECONDS
                 def guard():
                     vault.owner(u)
-                    if time.monotonic()>=deadline:raise GarminError("Límite temporal del lote.")
+                    if cancellation_pending(root,u):raise Cancelled()
+                    if time.monotonic()>=deadline:raise YieldBatch()
                 try:
                     guard()
                     client.authenticate()
@@ -242,15 +328,27 @@ def run_one(root,key,uid):
                     nonlocal counts,j
                     guard()
                     counts=values
-                    j=finish(root,key,uid,j,"running",counts)
-                counts=sync(BoundedClient(client,guard),u,days=None,on_progress=progress)
+                    if sum(counts.values())%5==0:
+                        j=finish(root,key,uid,j,"running",counts)
+                counts=sync(BoundedClient(client,guard),u,days=None,on_progress=progress,progress_every=1)
                 state="partial" if counts.get("skipped") else "completed"
             if state not in TERMINAL:state="unavailable"
+        except YieldBatch:
+            state="queued" if counts.get("imported",0)+counts.get("linked",0)>0 and not counts.get("skipped") else "partial"
+        except Cancelled:
+            state="cancelled"
         except (vault.CredentialError,GarminError):
             state="partial" if j["operation"]=="sync" else "unavailable"
         except Exception:
             # Do not expose provider exceptions or any arguments in job status.
             state="partial" if j["operation"]=="sync" else "unavailable"
+        if cancellation_pending(root,u):
+            settle_cancellation(root,key,u)
+            return "cancelled"
+        if state=="queued":
+            # Round-robin continuation: restart enumeration, skip already imported
+            # IDs using DB deduplication rather than trusting a mutable offset.
+            j={**j,"submitted":stamp()}
         finish(root,key,uid,j,state,counts)
         return state
 
@@ -262,16 +360,32 @@ def run_pending(max_jobs=20):
     with lock(root,"individual-worker.lock",blocking=False) as free:
         if not free:return {"busy":1}
         entries=[]
+        cancellations=[]
+        for p in root.iterdir():
+            match=CANCEL_NAME.fullmatch(p.name)
+            if match:
+                uid=int(match.group(1))
+                u=get_user_model().objects.filter(pk=uid,is_active=True,is_superuser=False).first()
+                try:
+                    if u is not None and u.username.lower()!="demo" and cancellation_pending(root,u):
+                        cancellations.append(uid)
+                except vault.CredentialError:
+                    totals["unavailable"]=totals.get("unavailable",0)+1
+        for uid in sorted(cancellations)[:max_jobs]:
+            try:state=run_one(root,key,uid)
+            except (vault.CredentialError,OSError,ValueError):state="unavailable"
+            totals[state]=totals.get(state,0)+1
         for p in root.iterdir():
             match=JOB_NAME.fullmatch(p.name)
             if not match:continue
             uid=int(match.group(1))
+            if uid in cancellations:continue
             try:
                 j=read_job(root,key,uid)
                 if j and j["status"] in PENDING:entries.append((j["submitted"],uid))
             except vault.CredentialError:
                 totals["unavailable"]=totals.get("unavailable",0)+1
-        for _,uid in sorted(entries)[:max_jobs]:
+        for _,uid in sorted(entries)[:max(0,max_jobs-len(cancellations))]:
             try:state=run_one(root,key,uid)
             except (vault.CredentialError,OSError,ValueError):state="unavailable"
             totals[state]=totals.get(state,0)+1

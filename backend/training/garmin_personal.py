@@ -143,7 +143,7 @@ def unpack_fit(raw):
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
         raise GarminError("Archivo Garmin incompatible o corrupto.") from None
 
-def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None,series_capture=None):
+def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None,series_capture=None,progress_every=5):
     """Recent window or, with days=None, every cycling page without a date filter."""
     full=days is None
     if not full and (not 1<=days<=365 or not 1<=max_pages<=50):
@@ -178,7 +178,7 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
         if not entries:
             return result
         for entry in entries:
-            if on_progress is not None and len(seen)%5==0:
+            if on_progress is not None and len(seen)%progress_every==0:
                 on_progress(dict(result))
             if progress is not None:
                 progress(f"Garmin: procesadas {len(seen)} actividades; importadas {result['imported']}; existentes {result['existing']}.")

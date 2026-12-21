@@ -122,7 +122,9 @@ class GarminIndividualIntegration(TestCase):
         self.assertEqual(self.connection().json()["status"],"not_connected")
         self.assertEqual(self.connection().json()["job"]["status"],"cancelled")
         with lock(self.root,f"{self.a.pk}.lock"):
-            self.assertEqual(self.connection("delete",{"confirm":True}).status_code,409)
+            self.assertEqual(self.connection("delete",{"confirm":True}).status_code,202)
+            self.assertEqual(self.connection().json()["status"],"disconnect_pending")
+        self.assertEqual(jobs.run_pending(),{"cancelled":1})
         self.as_user(self.b)
         self.assertEqual(self.connection().json()["status"],"not_connected")
 
@@ -197,3 +199,59 @@ class GarminIndividualIntegration(TestCase):
         self.assertEqual(jobs.run_pending(),{"completed":1})
         self.assertEqual(self.connection().json()["status"],"verified")
         self.search.assert_not_called()
+
+    def test_disconnect_during_download_stops_before_import(self):
+        self.enqueue();jobs.run_pending()
+        self.history("post")
+        self.search.side_effect=lambda *args: [{"activityId":123}]
+        def download(*args):
+            r=self.connection("delete",{"confirm":True})
+            self.assertEqual(r.status_code,202)
+            self.assertEqual(self.connection().json()["status"],"disconnect_pending")
+            return sample_fit()
+        self.download.side_effect=download
+        self.assertEqual(jobs.run_pending(),{"cancelled":1})
+        self.assertEqual(Activity.objects.count(),0)
+        self.assertEqual(self.connection().json()["status"],"not_connected")
+        self.assertFalse((self.root/f"{self.a.pk}.cancel").exists())
+        self.download.assert_called_once()
+
+    def test_cooperative_batch_requeues_at_tail_and_deduplicates(self):
+        self.enqueue();self.as_user(self.b);self.enqueue(self.key_b);jobs.run_pending()
+        self.as_user(self.a);self.history("post")
+        self.as_user(self.b);self.history("post")
+        def search(client,start,end,offset,limit):
+            return [{"activityId":i} for i in range(1,4)][offset:offset+limit]
+        self.search.side_effect=search
+        self.download.side_effect=lambda c,i:sample_fit(seconds=3600+int(i))
+        with patch("training.garmin_individual.DOWNLOADS_PER_TURN",2):
+            self.assertEqual(jobs.run_pending(1),{"queued":1})
+            self.assertEqual(Activity.objects.filter(user=self.a).count(),2)
+            self.assertEqual(jobs.run_pending(1),{"queued":1})
+            self.assertEqual(Activity.objects.filter(user=self.b).count(),2)
+            self.assertEqual(jobs.run_pending(1),{"completed":1})
+            self.assertEqual(jobs.run_pending(1),{"completed":1})
+        self.assertEqual(Activity.objects.count(),6)
+        self.assertEqual(self.download.call_count,6)
+
+    def test_bad_fit_does_not_spin_automatically(self):
+        self.enqueue();jobs.run_pending();self.history("post")
+        self.search.side_effect=lambda c,s,e,o,l:[{"activityId":1},{"activityId":2}][o:o+l]
+        self.download.side_effect=lambda *args:b"not-a-fit"
+        with patch("training.garmin_individual.DOWNLOADS_PER_TURN",1):
+            self.assertEqual(jobs.run_pending(),{"partial":1})
+        self.assertEqual(jobs.run_pending(),{})
+        self.assertEqual(Activity.objects.count(),0)
+
+    def test_disconnect_during_verification_removes_candidate(self):
+        self.enqueue()
+        def verify(*args):
+            self.assertEqual(self.connection("delete",{"confirm":True}).status_code,202)
+        self.auth.side_effect=verify
+        self.assertEqual(jobs.run_pending(),{"cancelled":1})
+        self.assertEqual(self.connection().json()["status"],"not_connected")
+        self.assertFalse((self.root/f"{self.a.pk}.vault").exists())
+
+    def test_isolated_benchmark_worker_refuses_real_settings(self):
+        with self.assertRaises(CommandError):
+            call_command("trial_garmin_individual","--synthetic-only","--isolated-worker")
