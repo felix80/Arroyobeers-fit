@@ -53,7 +53,7 @@ def offer_draft(user,today,review,out,native_rows,existing):
         from .structured import structure
         from garmin_bridge.django_source import snapshot_from_models
         from . import models
-        native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows)
+        native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows,user=user)
         out["draft_minutes"]=sum(r["minutes"] for r in native_rows)
     rows=_validated_rows(native_rows,week,structured)
     out["sessions"]=rows

@@ -268,4 +268,18 @@ class LocalCoachTests(TestCase):
         with fitdecode.FitReader(BytesIO(data)) as reader:
             steps=[m for m in reader if isinstance(m,fitdecode.FitDataMessage) and m.name=="workout_step"]
         self.assertEqual(len(steps),len(workout.steps))
-        self.assertEqual(sum(s["intensity"]=="interval" for s in workout.steps),4)
+        self.assertEqual(sum(s["intensity"]=="interval" for s in workout.steps),2)
+
+    def test_progression_requires_matching_link_and_feedback(self):
+        from .structured import progression
+        a=Activity.objects.get(user=self.user,title="mine")
+        w=Workout.objects.create(user=self.user,title="Tempo",date=a.date,minutes=60,
+            steps=[dict(intensity="interval",target="power")],completed=True,linked_activity=a,rpe=8)
+        self.assertFalse(progression(self.user,self.today,"tempo"))
+        w.rpe=6
+        w.save()
+        self.assertTrue(progression(self.user,self.today,"tempo"))
+        self.assertFalse(progression(self.user,self.today,"threshold"))
+        w.completed=False
+        w.save()
+        self.assertFalse(progression(self.user,self.today,"tempo"))

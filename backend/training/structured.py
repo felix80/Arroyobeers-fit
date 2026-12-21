@@ -21,7 +21,7 @@ def options(snapshot, today):
     return {"choices":choices,"references":references}
 
 
-def structure(snapshot, today, review, basis, rows):
+def structure(snapshot, today, review, basis, rows, user=None):
     config=review.get("structure")
     if "structure" not in review:
         return rows
@@ -68,13 +68,17 @@ def structure(snapshot, today, review, basis, rows):
             if focus=="aerobic_foundation_review" or (race and race["discipline"]=="mtb"):
                 repeats=4
                 duration//=2
-            pause=8//repeats
+            full=bool(user and progression(user,today,kind))
+            if not full:
+                repeats//=2
+            pause=4 if repeats<=2 else 2
             for _ in range(repeats):
                 steps.extend([dict(main,seconds=duration*60,intensity="interval",low=round(watts*lo/100),high=round(watts*hi/100)),
                               dict(cool,seconds=pause*60,intensity="recovery")])
-            steps.extend([dict(main,seconds=(minutes-28-repeats*duration)*60),cool])
+            steps.extend([dict(main,seconds=(minutes-20-repeats*(duration+pause))*60),cool])
             item.update(title=available["choices"][kind],steps=steps,
-                        description=f"{repeats} intervalos de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
+                        description=f"{repeats} bloque(s) de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
+            item["description"]+=(" Plantilla completa tras sesión enlazada y valorada." if full else " Versión reducida. Falta una sesión comparable completada y valorada con esfuerzo de 1 a 7 en los últimos 28 días.")
         if race:
             item["description"]+=" "+course(race)
             item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
@@ -117,3 +121,19 @@ def weekly_context(user, today):
     if ratings:
         notes.append(f"Últimos 28 días · {len(ratings)} sesiones enlazadas con esfuerzo registrado · mediana {median(ratings):g}/10.")
     return notes
+
+
+def progression(user, today, kind):
+    """Allow the full template only after a linked completion with feedback."""
+    from .models import Workout
+    title={"tempo":"Tempo","threshold":"Umbral","vo2":"VO₂max"}.get(kind)
+    if not title:return False
+    last=Workout.objects.filter(user=user,title=title,date__gte=today-timedelta(days=28),
+                                date__lt=today).order_by("-date","-pk").first()
+    if not last or not last.completed or not last.linked_activity_id or not last.rpe:
+        return False
+    a=last.linked_activity
+    if a.user_id!=user.pk or a.date!=last.date or a.minutes<last.minutes or a.source=="demo":
+        return False
+    return last.rpe<=7 and any(isinstance(s,dict) and s.get("intensity")=="interval" and
+                               s.get("target")=="power" for s in last.steps)
