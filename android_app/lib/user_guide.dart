@@ -44,8 +44,8 @@ const guideSections=<GuideSection>[
     'Pulsa Analizar mi historial. El servidor calcula duración registrada y cobertura de muestras de potencia y FC de los últimos 7, 30 y 90 días cerrados.',
     'Pulsa Revisar planificación para consultar el esquema conceptual de temporada y los requisitos de revisión. No crea entrenamientos ni establece intensidad o volumen.',
     'La ausencia de una actividad no equivale a descanso. La calibración histórica y la generación de planes están pendientes de validación. Recuperación Garmin requiere autorización separada y habilitación del piloto en el servidor; muestra observaciones de sueño, VFC nocturna y FC en reposo de las últimas 28 fechas cerradas, sin decidir intensidad ni recuperación. Puedes revocar y borrar la copia activa.',
-    'Conservar referencia semanal guarda una copia de fechas y duración del calendario de la próxima semana, antes de iniciarla. No modifica el calendario ni permite sustituir esa referencia. Revisar y adaptar semana anterior compara la última semana cerrada con su referencia, enlaces y resultados declarados; solo propone mantener o reducir la carga sin objetivos numéricos ni guardado automático. Puedes aceptar explícitamente el borrador resultante si supera todos los controles.',
-    'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. Revisa los pasos, confirma y pulsa Aceptar y añadir al calendario. Se conserva la referencia semanal; en Calendario puedes descargar los FIT. Si ya hay una referencia de esa semana, no se acepta otro borrador.',
+    'Conservar referencia semanal guarda una copia de fechas y duración del calendario de la próxima semana, antes de iniciarla. El calendario y la copia se conservan por separado. Revisar y adaptar semana anterior compara la última semana cerrada con su referencia, enlaces y resultados declarados; solo propone mantener o reducir la carga sin objetivos numéricos ni guardado automático. Puedes aceptar explícitamente el borrador resultante si supera todos los controles.',
+    'Preparar borrador semanal permite revisar cada fecha, disponibilidad, calendario, esfuerzos y sensaciones. Solo si se cumplen los controles aparece un borrador suave sin objetivos de potencia o pulso. Revisa los pasos, confirma y pulsa Aceptar y añadir al calendario. Se conserva la referencia semanal; en Calendario puedes descargar los FIT. Si conservas una referencia y quedan sesiones, revisa las fechas indicadas. Si has borrado todas las sesiones de la semana y ninguna se ha trasladado, puedes preparar y aceptar otro borrador. El anterior queda en el historial. En semanas entre dos meses, toca un día marcado del mes contiguo para abrirlo.',
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
     'En Calendario → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
@@ -75,7 +75,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.26.0\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Guía de uso · v0.26.1\nAbre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(

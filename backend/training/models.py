@@ -163,6 +163,7 @@ class Wellbeing(models.Model):
 class ScientificPlanBaseline(models.Model):
     """Private, append-only weekly reference, not a calendar workout."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    superseded_at = models.DateTimeField(null=True, editable=False)
     week_start = models.DateField()
     captured_on = models.DateField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -171,7 +172,7 @@ class ScientificPlanBaseline(models.Model):
     class Meta:
         ordering = ["-week_start"]
         constraints = [
-            models.UniqueConstraint(fields=["user","week_start"],name="scientific_baseline_user_week"),
+            models.UniqueConstraint(fields=["user","week_start"],condition=models.Q(superseded_at__isnull=True),name="scientific_current_week"),
             models.CheckConstraint(condition=models.Q(captured_on__lt=models.F("week_start")),name="scientific_baseline_prospective"),
         ]
 

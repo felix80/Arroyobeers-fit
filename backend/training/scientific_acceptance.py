@@ -54,24 +54,35 @@ def offer_draft(user,today,review,out,native_rows,existing):
     if len(existing)+len(rows)>100 or any(r["completed"] or r["actual_minutes"] is not None or not 1<=r["minutes"]<=1440 for r in existing):
         out["reasons"].append("Revisa las sesiones futuras antes de aceptar la referencia semanal.")
         return out
-    if ScientificPlanBaseline.objects.filter(user=user,week_start=week).exists():
-        out["reasons"].append("Ya existe una referencia para esa semana; no se puede añadir un segundo borrador científico ni sustituirla.")
-        return out
+    baseline=ScientificPlanBaseline.objects.filter(user=user,week_start=week,superseded_at=None).first()
+    out["calendar_dates"]=sorted({r["date"].isoformat() for r in existing})
+    if baseline:
+        from .adaptive_coach import archived_notice, can_replan
+        if not can_replan(baseline,existing):
+            out.update(status="baseline_conflict",sessions=[],draft_minutes=0,
+                       notice=archived_notice(baseline,existing))
+            return out
+        out["replanning"]=True
     payload={"uid":user.pk,"date":today.isoformat(),"week":week.isoformat(),
+             "prior":baseline.pk if baseline else None,
              "review_digest":_digest(review),"draft_digest":_digest(rows)}
     out.update(can_accept=True,plan_creation_enabled=True,acceptance_offer=signing.dumps(payload,salt=SALT),
                notice="Borrador de pasos libres. Puedes aceptarlo explícitamente para añadirlo al calendario y conservar su referencia semanal; no se guarda automáticamente.",
                expires_in_seconds=900)
+    if baseline:
+        out["notice"]="La semana está vacía. Al aceptar se guardará el nuevo plan y la referencia anterior quedará en el historial."
     return out
 
 
 def _receipt(row,already=False):
     ids=row.content.get("accepted_workout_ids",[])
-    return {"mode":"accepted_scientific_plan","status":"already_accepted" if already else "accepted",
+    dates=sorted(d.isoformat() for d in Workout.objects.filter(user_id=row.user_id,pk__in=ids,
+        date__range=(row.week_start,row.week_start+timedelta(days=6))).values_list("date",flat=True))
+    return {"calendar_dates":dates,"mode":"accepted_scientific_plan","status":"already_accepted" if already else "accepted",
             "week_start":row.week_start.isoformat(),"created":0 if already else len(ids),
-            "accepted_sessions":len(ids),"remaining_sessions":Workout.objects.filter(user_id=row.user_id,pk__in=ids).count(),
+            "accepted_sessions":len(ids),"remaining_sessions":len(dates),
             "automatic_save":False,"prescription_enabled":False,
-            "notice":"Referencia y sesiones guardadas en Plan." if not already else "La aceptación ya se registró; no se recrearán sesiones borradas."}
+            "notice":"Referencia y sesiones guardadas en Calendario." if not already else "La aceptación ya se registró; no se recrearán sesiones borradas."}
 
 
 def accept_scientific_draft(user,today,body):
@@ -95,12 +106,13 @@ def accept_scientific_draft(user,today,body):
             # Same account lock used by normal calendar API writes and manual
             # plan import. Unique weekly baseline also prevents duplicate commits.
             get_user_model().objects.select_for_update().get(pk=user.pk)
-            existing_baseline=ScientificPlanBaseline.objects.filter(user=user,week_start=week).first()
+            existing_baseline=ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=week).first()
             if existing_baseline:
                 if existing_baseline.content.get("accepted_offer_digest")==acceptance_digest and constant_time_compare(
                     existing_baseline.content_digest,_archive_digest(user.pk,week,existing_baseline.captured_on,existing_baseline.content)):
                     return _receipt(existing_baseline,already=True)
-                raise StaleDraftReview("Ya existe una referencia de esa semana")
+            if signed.get("prior")!=(existing_baseline.pk if existing_baseline else None):
+                raise StaleDraftReview("Ha cambiado la referencia de la semana")
             if timezone.localdate()!=today:raise StaleDraftReview("Ha cambiado la fecha")
             # Verify the original review ticket against current server state and
             # recompute the native engine, not a plan sent by the application.
@@ -135,6 +147,10 @@ def accept_scientific_draft(user,today,body):
             from .daily_adaptation import archive_daily_plan
             daily_plan=archive_daily_plan(user,week,existing,created,acceptance_digest)
             if daily_plan is not None:content["daily_plan"]=daily_plan
+            if existing_baseline:
+                if before or ScientificPlanBaseline.objects.filter(pk=existing_baseline.pk,user=user,
+                        superseded_at=None).update(superseded_at=timezone.now())!=1:
+                    raise StaleDraftReview("Ha cambiado el calendario")
             baseline=ScientificPlanBaseline.objects.create(user=user,week_start=week,captured_on=today,content=content,
                        content_digest=_archive_digest(user.pk,week,today,content))
             return _receipt(baseline)

@@ -66,15 +66,36 @@ def _archive_digest(user_id,week,captured_on,content):
     return digest({"user_id":user_id,"week_start":week.isoformat(),"captured_on":captured_on.isoformat(),"content":content})
 
 
+def can_replan(row,existing):
+    # A moved workout must not silently become a duplicate in its original week.
+    if existing or not constant_time_compare(row.content_digest,
+            _archive_digest(row.user_id,row.week_start,row.captured_on,row.content)):
+        return False
+    from .models import Workout
+    ids=[int(r["id"]) for r in row.content["sessions"]]
+    return bool(ids) and not Workout.objects.filter(user_id=row.user_id,pk__in=ids).exists()
+
+
+def archived_notice(row,existing):
+    period=f"{row.week_start} – {row.week_start+timedelta(days=6)}"
+    if existing:
+        days=", ".join(sorted({str(r["date"]) for r in existing}))
+        return f"Semana {period}. Hay {len(existing)} sesiones en Calendario ({days}). Ya hay una referencia guardada para esa semana."
+    if can_replan(row,existing):
+        return f"Semana {period} sin sesiones. Se conserva la referencia anterior. Puedes preparar y aceptar un nuevo borrador semanal."
+    return f"Semana {period} sin sesiones. Revisa si se trasladaron entrenamientos a otra semana o si hay un problema con la referencia."
+
+
 def prepare_baseline(user,today):
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     week=_next_week(today)
-    if ScientificPlanBaseline.objects.filter(user=user,week_start=week).exists():
+    row=ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=week).first()
+    if row:
         return {"mode":"baseline_archive","status":"already_archived","week_start":week.isoformat(),
-                "notice":"Ya existe una referencia inalterable para esta semana."}
+                "calendar_dates":sorted({str(r["date"]) for r in existing}),"notice":archived_notice(row,existing)}
     if not existing:
         return {"mode":"baseline_archive","status":"blocked","week_start":week.isoformat(),
-                "notice":"Añade sesiones en Plan antes de confirmar una referencia."}
+                "notice":"Prepara un borrador semanal antes de conservar una referencia."}
     content=_baseline_contents(planning,existing)
     ticket=_token({"uid":user.pk,"date":today.isoformat(),"fingerprint":_review_fingerprint(snapshot,planning,context,existing)},ARCHIVE_SALT)
     return {"mode":"baseline_archive","status":"review_required","week_start":week.isoformat(),
@@ -93,7 +114,7 @@ def confirm_baseline(user,today,body):
             row=ScientificPlanBaseline.objects.create(user=user,week_start=week,captured_on=today,content=content,
                        content_digest=_archive_digest(user.pk,week,today,content))
     except IntegrityError:
-        if ScientificPlanBaseline.objects.filter(user=user,week_start=week).exists():
+        if ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=week).exists():
             raise StaleDraftReview("Ya existe la referencia") from None
         raise
     return {"mode":"baseline_archive","status":"archived","week_start":week.isoformat(),
@@ -102,7 +123,7 @@ def confirm_baseline(user,today,body):
 
 def _previous(user,today):
     start,_=closed_week(today)
-    row=ScientificPlanBaseline.objects.filter(user=user,week_start=start).first()
+    row=ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=start).first()
     if row is None:return None
     if row.captured_on>=row.week_start or not constant_time_compare(row.content_digest,
                     _archive_digest(user.pk,row.week_start,row.captured_on,row.content)):

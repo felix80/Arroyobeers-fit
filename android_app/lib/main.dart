@@ -300,7 +300,7 @@ class _ClubHomeState extends State<ClubHome> {
           Text(next==null?'Consulta tu planificación':"${next['date']} · ${next['minutes']} min",style:const TextStyle(color:Colors.white70)),
           const SizedBox(height:12),
           FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:ClubColours.amber,foregroundColor:ClubColours.deep),
-            onPressed:busy?null:()=>run(()async{tab=2;showingCompetitions=false;entries=[];await load();}),
+            onPressed:busy?null:()=>run(()async{tab=2;planMonth=DateTime.tryParse(next?['date']?.toString()??'')??DateTime.now();showingCompetitions=false;entries=[];await load();}),
             icon:const Icon(Icons.calendar_today_outlined),label:const Text('Ver calendario')),
         ])),
       const SizedBox(height:16),
@@ -462,7 +462,7 @@ class _ClubHomeState extends State<ClubHome> {
     final counts=s['counts'] as Map? ?? {};
     final state=s['status'];
     return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text(state=='queued'?'Sincronización solicitada':state=='running'?'Actualizando historial de ciclismo…':state=='completed'?'Historial actualizado':state=='partial'?'Sincronización parcial':'Garmin no disponible',style:Theme.of(context).textTheme.titleMedium),
+      Text(state=='queued'?'Sincronización solicitada':state=='running'?'Actualizando historial de ciclismo…':state=='completed'?(s['operation']=='recent'?'Actividades recientes actualizadas':'Historial actualizado'):state=='partial'?'Sincronización parcial':state=='rejected'?'Clave rechazada. Revisa Conexión Garmin.':state=='cancelled'?'Sincronización cancelada':state=='retry'?'Sincronización pendiente de reintento':'Garmin no disponible',style:Theme.of(context).textTheme.titleMedium),
       if(garminPending)const LinearProgressIndicator(),
       if(counts.isNotEmpty)Text("Nuevas: ${counts['imported']??0} · Existentes: ${counts['existing']??0} · Vinculadas: ${counts['linked']??0} · Omitidas: ${counts['skipped']??0}"),
       if(state=='queued')const Text('Se iniciará en el servidor. Puedes salir de esta pantalla.'),

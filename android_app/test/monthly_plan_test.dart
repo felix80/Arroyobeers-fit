@@ -9,6 +9,19 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main(){
+  testWidgets('Un día de enero visible en diciembre abre el mes de su entrenamiento',(tester)async{
+    int delta=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(child:MonthlyPlan(
+      anchor:DateTime(2026,12),workouts:const [{'id':1,'date':'2027-01-03'}],
+      onMove:(n)=>delta=n,busy:false,buildWorkout:(_)=>const Text('Enero'),
+    )))));
+    final day=find.byKey(const ValueKey('calendar-day-2027-01-03'));
+    expect(find.descendant(of:day,matching:find.byIcon(Icons.circle)),findsOneWidget);
+    expect(find.text('Enero'),findsNothing);
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    expect(delta,1);
+  });
   testWidgets('Plan: mes, edición, FIT sin pasos confirmado, borrado y menú de competiciones',(tester)async{
     tester.view.physicalSize=const Size(480,1100);
     tester.view.devicePixelRatio=1;

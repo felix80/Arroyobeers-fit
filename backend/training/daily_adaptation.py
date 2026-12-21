@@ -42,7 +42,7 @@ def archive_daily_plan(user,week,existing,created,acceptance_digest):
 
 def _state(user,today):
     start=today-timedelta(days=today.weekday())
-    baseline=models.ScientificPlanBaseline.objects.filter(user=user,week_start=start).first()
+    baseline=models.ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=start).first()
     if baseline is None or baseline.content.get("source")!="scientific_draft" or not baseline.content.get("daily_plan"):
         return None,"No existe una referencia diaria prospectiva de sesiones científicas libres para esta semana."
     if baseline.captured_on>=start or not constant_time_compare(baseline.content_digest,

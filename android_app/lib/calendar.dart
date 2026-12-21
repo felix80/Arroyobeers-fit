@@ -30,7 +30,7 @@ class MonthlyPlan extends StatelessWidget {
       return byDate!=0?byDate:(a['id'] as int).compareTo(b['id'] as int);
     });
     final counts=<String,int>{};
-    for(final w in monthRows){
+    for(final w in workouts.cast<Map>()){
       final day=w['date'].toString();
       counts[day]=(counts[day]??0)+1;
     }
@@ -39,7 +39,8 @@ class MonthlyPlan extends StatelessWidget {
       final date=isoDay(d);
       final count=counts[date]??0;
       final today=date==isoDay(DateTime.now());
-      return Semantics(label:'$date, $count entrenamientos',child:Container(
+      return GestureDetector(onTap:busy||inMonth||count==0?null:()=>onMove(d.isBefore(first)?-1:1),
+        child:Semantics(label:'$date, $count entrenamientos',child:Container(
         key:ValueKey('calendar-day-$date'),
         margin:const EdgeInsets.all(1),constraints:const BoxConstraints(minHeight:44),padding:const EdgeInsets.symmetric(vertical:6),
         decoration:BoxDecoration(
@@ -51,7 +52,7 @@ class MonthlyPlan extends StatelessWidget {
           Text('${d.day}',style:TextStyle(color:inMonth?null:theme.colorScheme.outline,fontWeight:today&&inMonth?FontWeight.bold:null)),
           if(count>0)Icon(Icons.circle,size:7,color:theme.colorScheme.primary),
         ]),
-      ));
+      )));
     }
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Calendario de entrenamiento',style:theme.textTheme.titleLarge),

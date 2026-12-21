@@ -85,6 +85,40 @@ class ScientificAcceptanceTests(TestCase):
         result=self.post(review).json()
         self.assertFalse(result.get("can_accept",False))
         self.assertNotIn("acceptance_offer",result)
+    def test_empty_week_can_be_replanned_without_losing_history(self):
+        _,first=self.offer()
+        self.assertEqual(self.post(first).status_code,200)
+        prior=ScientificPlanBaseline.objects.get()
+        for w in Workout.objects.filter(user=self.user):
+            self.assertEqual(self.client.delete(f"/api/workouts/{w.pk}/").status_code,204)
+        self.assertEqual(self.post(first).json()["remaining_sessions"],0)
+        self.assertFalse(Workout.objects.exists())
+        preview,second=self.offer()
+        self.assertTrue(preview["replanning"])
+        self.assertEqual(preview["calendar_dates"],[])
+        with patch("training.scientific_acceptance.ScientificPlanBaseline.objects.create",side_effect=IntegrityError()):
+            self.assertEqual(self.post(second).status_code,409)
+        self.assertFalse(Workout.objects.exists())
+        self.assertTrue(ScientificPlanBaseline.objects.filter(pk=prior.pk,superseded_at=None).exists())
+        self.assertEqual(self.post(second).json()["created"],len(preview["sessions"]))
+        self.assertEqual(self.post(second).json()["status"],"already_accepted")
+        self.assertEqual(self.post(first).status_code,409)
+        self.assertEqual(ScientificPlanBaseline.objects.filter(superseded_at=None).count(),1)
+        self.assertEqual(ScientificPlanBaseline.objects.get(pk=prior.pk).content,prior.content)
+        self.assertEqual(ScientificPlanBaseline.objects.count(),2)
+
+    def test_manual_reference_and_moved_session(self):
+        w=Workout.objects.create(user=self.user,date=date(2026,12,22),title="Example",minutes=25)
+        p=self.post({"action":"prepare_baseline"}).json()
+        self.assertEqual(self.post({"action":"confirm_baseline","ticket":p["ticket"],"confirm":True}).status_code,200)
+        w.date+=timedelta(days=7)
+        w.save()
+        self.assertIn("trasladaron",self.post({"action":"prepare_baseline"}).json()["notice"])
+        w.delete()
+        preview,body=self.offer()
+        self.assertTrue(preview["replanning"])
+        self.assertEqual(self.post(body).status_code,200)
+
     def test_atomic_rollback_on_archive_failure(self):
         _,body=self.offer()
         with patch("training.scientific_acceptance.ScientificPlanBaseline.objects.create",side_effect=IntegrityError("test")):

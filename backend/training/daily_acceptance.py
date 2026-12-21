@@ -124,7 +124,7 @@ def accept_daily(user,today,body):
     try:
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=user.pk)
-            baseline=ScientificPlanBaseline.objects.filter(pk=signed.get("baseline"),user=user).first()
+            baseline=ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,pk=signed.get("baseline"),user=user).first()
             if baseline is None:raise StaleDraftReview("Invalid baseline")
             existing=ScientificDailyAmendment.objects.filter(baseline=baseline,date=today).first()
             if existing:

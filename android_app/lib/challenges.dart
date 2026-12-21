@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'member_profile.dart';
+import 'calendar.dart' show dayOffset;
 
 const challengeMetrics={
  'distance':'Distancia acumulada','elevation':'Desnivel acumulado','minutes':'Tiempo acumulado',
@@ -19,14 +20,14 @@ class ChallengeForm extends StatefulWidget {
 class _ChallengeFormState extends State<ChallengeForm>{
  final title=TextEditingController(),description=TextEditingController(),target=TextEditingController(),duration=TextEditingController(text:'60');
  final form=GlobalKey<FormState>();
- DateTime start=DateUtils.dateOnly(DateTime.now()),end=DateUtils.dateOnly(DateTime.now()).add(const Duration(days:6));
+ DateTime start=DateUtils.dateOnly(DateTime.now()),end=dayOffset(DateTime.now(),6);
  String metric='distance';
  @override void dispose(){title.dispose();description.dispose();target.dispose();duration.dispose();super.dispose();}
  Future<void> pick(bool first)async{
    final today=DateUtils.dateOnly(DateTime.now());
    final value=await showDatePicker(context:context,initialDate:first?start:end,
-     firstDate:first?today:start,lastDate:first?today.add(const Duration(days:365)):start.add(const Duration(days:89)));
-   if(value!=null&&mounted)setState((){if(first){start=value;if(end.isBefore(start)||end.isAfter(start.add(const Duration(days:89))))end=start;}else{end=value;}});
+     firstDate:first?today:start,lastDate:first?dayOffset(today,365):dayOffset(start,89));
+   if(value!=null&&mounted)setState((){if(first){start=value;if(end.isBefore(start)||end.isAfter(dayOffset(start,89)))end=start;}else{end=value;}});
  }
  String? number(String? s,int min,int max){final n=int.tryParse(s??'');return n==null||n<min||n>max?'Introduce un entero entre $min y $max':null;}
  @override Widget build(BuildContext context)=>AlertDialog(

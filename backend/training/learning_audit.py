@@ -86,7 +86,7 @@ def audit_learning(user,as_of):
                                         "verified_load_origins":0},
             "recovery":{"current_authorized_snapshot_available":recovery is not None,
                         "usable_days_in_current_snapshot":wellness,"point_in_time_outcome_archive_available":False},
-            "prospective_weekly_baseline_rows":ScientificPlanBaseline.objects.filter(user=user,week_start__lt=as_of).count(),
+            "prospective_weekly_baseline_rows":ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start__lt=as_of).count(),
             "model_operational_minima":{"training_observations":MIN_TRAIN,"test_observations":MIN_TEST,"prior_load_days":28},
             "synthetic_controls":synthetic_controls(),
             "blockers":["no_verified_daily_load_calendar","no_persistent_point_in_time_outcome_archive",
