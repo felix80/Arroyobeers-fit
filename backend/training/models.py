@@ -219,3 +219,18 @@ class ActivitySeries(models.Model):
     plain_bytes = models.PositiveIntegerField(editable=False)
     stored_bytes = models.PositiveIntegerField(editable=False)
     captured_at = models.DateTimeField(auto_now_add=True)
+
+
+class DeviceCandidateIdentity(models.Model):
+    """Owner-confirmed identity of a metadata candidate, not sample attribution."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    channel = models.CharField(max_length=5, choices=[("power", "Power"), ("hr", "Heart rate")])
+    candidate = models.CharField(max_length=64, editable=False)
+    label = models.CharField(max_length=80)
+    device_type = models.CharField(max_length=16)
+    evidence_date = models.DateField()
+    reviewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "channel", "candidate"],
+                                                name="unique_owner_device_candidate")]
