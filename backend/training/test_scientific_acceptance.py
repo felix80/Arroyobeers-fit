@@ -188,3 +188,78 @@ class ScientificAcceptanceTests(TestCase):
         self.client.force_authenticate(self.other)
         self.assertEqual(self.post({"action":"prepare_daily"}).json()["status"],"blocked")
         self.assertEqual(self.post(review).status_code,409)
+
+    def daily_offer(self,cancel=False):
+        first,review=self.daily_setup()
+        original=first.minutes
+        self.assertGreaterEqual(original,25)
+        review={**review,"reduction_cap_minutes":0 if cancel else original-5}
+        preview=self.post(review).json()
+        self.assertTrue(preview["can_accept"],preview)
+        return first,review,preview,{"action":"accept_daily","offer":preview["daily_offer"],"review":review,"confirm":True}
+
+    def test_daily_accept_rebuild_fit_and_keep_reference(self):
+        from .models import ScientificDailyAmendment
+        first,review,preview,body=self.daily_offer()
+        original=first.minutes
+        baseline=ScientificPlanBaseline.objects.get(user=self.user)
+        old_content=baseline.content
+        old_fit=self.client.get(f"/api/workouts/{first.pk}/fit/").content
+        result=self.post(body)
+        self.assertEqual(result.status_code,200,result.json())
+        self.assertEqual(result.json()["after_minutes"],original-5)
+        first.refresh_from_db();self.assertEqual(first.minutes,original-5)
+        baseline.refresh_from_db();self.assertEqual(baseline.content,old_content)
+        amendment=ScientificDailyAmendment.objects.get(baseline=baseline)
+        self.assertEqual(amendment.content["before"]["minutes"],original)
+        self.assertIn("explicit_daily_cap",amendment.content["reason_codes"])
+        from .daily_acceptance import effective_plan
+        effective,chain=effective_plan(baseline,first.date)
+        self.assertEqual(effective["weekly_cap_minutes"],old_content["daily_plan"]["weekly_cap_minutes"]-5)
+        self.assertEqual(effective["revision"],2)
+        self.assertEqual(len(chain),1)
+        response=self.client.get(f"/api/workouts/{first.pk}/fit/");self.assertNotEqual(response.content,old_fit)
+        with fitdecode.FitReader(BytesIO(response.content),check_crc=fitdecode.CrcCheck.RAISE,error_handling=fitdecode.ErrorHandling.RAISE) as reader:
+            steps=[m for m in reader if isinstance(m,fitdecode.FitDataMessage) and m.name=="workout_step"]
+        self.assertEqual(sum(m.get_value("duration_time") for m in steps),first.minutes*60)
+        self.assertTrue(all(m.get_value("target_type")=="open" for m in steps))
+        self.assertEqual(self.post(body).json()["status"],"already_accepted")
+        self.assertEqual(ScientificDailyAmendment.objects.count(),1)
+        p=self.post({"action":"prepare_daily"}).json();self.assertEqual(p["status"],"review_required")
+        self.assertFalse(self.post({**review,"ticket":p["ticket"],"reduction_cap_minutes":0}).json()["can_accept"])
+
+    def test_daily_accept_cancel_only_explicit_zero(self):
+        from .models import ScientificDailyAmendment
+        first,review,preview,body=self.daily_offer(cancel=True)
+        n=Workout.objects.count()
+        self.assertEqual(self.post(body).status_code,200)
+        self.assertFalse(Workout.objects.filter(pk=first.pk).exists())
+        self.assertEqual(Workout.objects.count(),n-1)
+        self.assertIsNone(ScientificDailyAmendment.objects.get().content["after"])
+        self.assertEqual(ScientificDailyAmendment.objects.get().content["reason_codes"],["explicit_zero_daily_cap"])
+        self.assertEqual(self.post(body).json()["status"],"already_accepted")
+        self.assertEqual(self.post({"action":"prepare_daily"}).json()["status"],"review_required")
+
+    def test_daily_accept_reject_stale_tampered_foreign_and_unconfirmed(self):
+        from .models import ScientificDailyAmendment
+        first,review,preview,body=self.daily_offer()
+        self.assertEqual(self.post({**body,"confirm":False}).status_code,400)
+        self.assertEqual(self.post({**body,"review":{**review,"reduction_cap_minutes":0}}).status_code,409)
+        self.client.force_authenticate(self.other);self.assertEqual(self.post(body).status_code,409)
+        self.client.force_authenticate(self.user)
+        Activity.objects.create(user=self.user,date=first.date,title="Training today",minutes=5)
+        self.assertEqual(self.post(body).status_code,409)
+        self.assertFalse(ScientificDailyAmendment.objects.exists())
+        original=first.minutes;first.refresh_from_db();self.assertEqual(first.minutes,original)
+
+    def test_daily_accept_atomic_rollback_and_chain_corruption(self):
+        from .models import ScientificDailyAmendment
+        first,review,preview,body=self.daily_offer()
+        original=first.minutes
+        with patch("training.daily_acceptance.ScientificDailyAmendment.objects.create",side_effect=IntegrityError("test")):
+            self.assertEqual(self.post(body).status_code,409)
+        first.refresh_from_db();self.assertEqual(first.minutes,original)
+        self.assertFalse(ScientificDailyAmendment.objects.exists())
+        self.assertEqual(self.post(body).status_code,200)
+        ScientificDailyAmendment.objects.update(content_digest="0"*64)
+        self.assertEqual(self.post({"action":"prepare_daily"}).status_code,400)

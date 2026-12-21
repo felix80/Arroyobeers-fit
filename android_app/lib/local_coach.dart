@@ -67,8 +67,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   }
   Future<void> analyze({bool review=false}) => requestReport(review?{'action':'review_plan'}:{});
   Future<void> requestReport(Map<String,dynamic> body) async {
-    final accepting=body['action']=='accept_scientific_draft';
-    final previewing=body['action']=='preview_draft'||body['action']=='preview_adaptation';
+    final accepting=body['action']=='accept_scientific_draft'||body['action']=='accept_daily';
+    final previewing=body['action']=='preview_draft'||body['action']=='preview_adaptation'||body['action']=='preview_daily';
     setState((){
       busy=true;error=null;
       if(accepting)return;
@@ -101,6 +101,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final isDaily=r?['mode']=='daily_joint_review';
     final isDailyAdapt=r?['mode']=='daily_adaptation';
     final isDailyPreview=r?['mode']=='daily_adaptation_preview';
+    final isDailyAccepted=r?['mode']=='accepted_daily_adaptation';
     final dailyPast=isDailyAdapt?(r?['past_sessions'] as List? ?? []):[];
     final dailyObserved=isDailyAdapt?(r?['observed_activities'] as List? ?? []):[];
     const dailyCheckLabels={
@@ -233,7 +234,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isDailyAccepted?'Adaptación guardada':isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
         if(isDailyAdapt&&r['status']=='review_required')...[
           Text("Fecha: ${r['as_of']} · disponibilidad: ${r['available_minutes']??'Sin indicar'} min"),
           for(final row in r['today_sessions']??[])Text("${row['title']} · ${row['minutes']} min"),
@@ -292,7 +293,27 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if(r['proposal'] is Map)Text("Duración máxima propuesta: ${r['proposal']['minutes_cap']} min"),
           for(final code in [...(r['blockers']??[]),...(r['review_flags']??[]),...(r['recovery_unknown']??[])])
             Text(dailyBlockLabels[code]??'Comprobación pendiente: $code'),
-          const Text('No se modifican sesiones ni se recolocan entrenamientos omitidos.'),
+          const Text('No se guardan cambios automáticamente ni se recolocan entrenamientos omitidos.'),
+          if(r['can_accept']==true&&reviewForAcceptance!=null&&r['change'] is Map)...[
+            Text("Duración original: ${r['change']['before']['minutes']} min · Nueva: ${r['change']['after']?['minutes']??0} min"),
+            if(r['change']['action']=='cancel')const Text('Se eliminará únicamente la sesión de hoy del calendario. La referencia original quedará conservada.')
+            else ...[
+              const Text('Pasos FIT actualizados, sin objetivos numéricos:'),
+              for(final step in r['change']['after']['steps']??[])
+                Text("${stepLabels[step['intensity']]??'Paso libre'} · ${step['seconds']} s"),
+            ],
+            const Text('Si ya has copiado el FIT al dispositivo, debes retirar el anterior y descargar el nuevo desde Plan.'),
+            CheckboxListTile(key:const ValueKey('daily-accept-confirm'),title:const Text('Confirmo guardar esta adaptación de hoy.'),
+              value:acceptanceConfirmed,onChanged:busy?null:(v)=>setState(()=>acceptanceConfirmed=v==true)),
+            FilledButton(key:const ValueKey('daily-accept-submit'),onPressed:busy||!acceptanceConfirmed?null:()=>requestReport({
+              'action':'accept_daily','offer':r['daily_offer'],'review':reviewForAcceptance,'confirm':true,
+            }),child:const Text('Guardar adaptación')),
+          ],
+        ],
+        if(isDailyAccepted)...[
+          Text("${r['as_of']} · ${r['before_minutes']} → ${r['after_minutes']} min"),
+          if(widget.onSaved!=null&&DateTime.tryParse(r['as_of']?.toString()??'')!=null)
+            FilledButton(onPressed:busy?null:()=>widget.onSaved!(DateTime.parse(r['as_of'])),child:const Text('Ver en Plan')),
         ],
         if(isDaily)...[
           Text("Fecha: ${r['as_of']}"),

@@ -372,6 +372,14 @@ def local_coach(request):
             return Response({"detail":"Revisión diaria caducada o datos modificados."},status=409)
         except InputError:
             return Response({"detail":"Datos o confirmaciones de revisión diaria no válidos."},status=400)
+    if isinstance(body,dict) and body.get("action")=="accept_daily":
+        from .daily_acceptance import accept_daily
+        try:
+            return Response(accept_daily(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Adaptación caducada, modificada o ya aceptada."},status=409)
+        except InputError:
+            return Response({"detail":"Confirmación diaria no válida."},status=400)
     if isinstance(body,dict) and body.get("action")=="daily_joint_review":
         from .daily_review import daily_review
         if set(body)!={"action"}:

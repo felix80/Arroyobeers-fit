@@ -249,4 +249,34 @@ void main(){
     expect(find.byKey(const ValueKey('accept-submit')),findsNothing);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('La reducción diaria exige confirmación y envía la oferta, no los pasos',(tester)async{
+    tester.view.physicalSize=const Size(1000,2200);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      if(body['action']=='prepare_daily')return {'mode':'daily_adaptation','status':'review_required',
+        'as_of':'2026-12-21','ticket':'daily-ticket','available_minutes':60,'started':false,
+        'days':[],'today_sessions':[{'id':'1','title':'Resistencia aeróbica suave','minutes':60}],
+        'past_sessions':[],'observed_activities':[],'events':[],'wellbeing':{}};
+      if(body['action']=='preview_daily')return {'mode':'daily_adaptation_preview','status':'review_only',
+        'action':'shorten_easy_for_review','proposal':{'minutes_cap':40},'blockers':[],'review_flags':[],'recovery_unknown':[],
+        'can_accept':true,'daily_offer':'daily-offer','change':{'action':'shorten','before':{'minutes':60},
+        'after':{'minutes':40,'steps':[{'seconds':2400,'intensity':'active'}]}}};
+      return {'mode':'accepted_daily_adaptation','status':'accepted','as_of':'2026-12-21','before_minutes':60,'after_minutes':40};
+    })));
+    await tester.tap(find.byKey(const ValueKey('local-daily-adapt')));await tester.pumpAndSettle();
+    final preview=find.byKey(const ValueKey('daily-submit'));
+    await tester.ensureVisible(preview);await tester.tap(preview);await tester.pumpAndSettle();
+    final submit=find.byKey(const ValueKey('daily-accept-submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed,isNull);
+    final confirm=find.byKey(const ValueKey('daily-accept-confirm'));
+    await tester.ensureVisible(confirm);await tester.tap(confirm);await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
+    expect(calls.last,{'action':'accept_daily','offer':'daily-offer','review':calls[1],'confirm':true});
+    expect(find.text('Adaptación guardada'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
 }

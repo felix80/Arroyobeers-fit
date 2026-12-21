@@ -190,3 +190,21 @@ class GarminRecoveryConsent(models.Model):
     as_of = models.DateField(null=True,blank=True)
     nonce = models.BinaryField(null=True,blank=True,editable=False)
     ciphertext = models.BinaryField(null=True,blank=True,editable=False)
+
+
+class ScientificDailyAmendment(models.Model):
+    """Append-only accepted reduction/cancellation; original baseline stays intact."""
+    baseline = models.ForeignKey(ScientificPlanBaseline,on_delete=models.CASCADE)
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    content = models.JSONField()
+    content_digest = models.CharField(max_length=64,editable=False)
+
+    class Meta:
+        ordering = ["date","pk"]
+        constraints = [models.UniqueConstraint(fields=["baseline","date"],name="scientific_daily_one_amendment")]
+
+    def save(self,*args,**kwargs):
+        if not self._state.adding:
+            raise ValueError("La adaptación aceptada no se puede modificar.")
+        return super().save(*args,**kwargs)

@@ -48,7 +48,8 @@ def _state(user,today):
     if baseline.captured_on>=start or not constant_time_compare(baseline.content_digest,
                     _archive_digest(user.pk,start,baseline.captured_on,baseline.content)):
         return None,"La referencia semanal no es válida."
-    plan=baseline.content["daily_plan"]
+    from .daily_acceptance import effective_plan
+    plan,chain=effective_plan(baseline,today)
     calendar=list(models.Workout.objects.filter(user=user,date__range=(start,start+timedelta(days=6))).order_by("id")
              .values(*WORKOUT_FIELDS,"completed","actual_minutes","linked_activity_id","rpe","feedback")[:101])
     live={str(r["id"]):workout_hash(r) for r in calendar}
@@ -76,7 +77,7 @@ def _state(user,today):
     started=bool(report["quality"]["excluded_open_day_sessions"] or any(
         r["date"]==today and (r["completed"] or r["actual_minutes"] is not None or r["linked_activity_id"] is not None or r["rpe"] is not None or r["feedback"]) for r in calendar))
     recovery=current_recovery_report(user,today)
-    fp=salted_hmac(SALT,json.dumps([baseline.content_digest,snapshot,calendar,recovery],cls=DjangoJSONEncoder,sort_keys=True,separators=(",",":")),algorithm="sha256").hexdigest()
+    fp=salted_hmac(SALT,json.dumps([baseline.content_digest,chain,snapshot,calendar,recovery],cls=DjangoJSONEncoder,sort_keys=True,separators=(",",":")),algorithm="sha256").hexdigest()
     return dict(plan=plan,calendar=calendar,baseline=baseline,snapshot=snapshot,activities=activities,days=days,
                 events=events,available=available,weekly=weekly,wb=wb,started=started,recovery=recovery,fingerprint=fp),None
 
@@ -126,7 +127,7 @@ def preview_daily(user,today,body):
          "context":{"date":str(today),"symptoms":"none" if body["symptoms_none"] else "unknown","wellbeing":state["wb"]}}
     if p:src["athlete"]={"has_power":p["has_power"] is True,"has_hr":p["has_hr"] is True,"preference":"rpe"}
     review={k:body[k] for k in FLAGS if k!="symptoms_none"}
-    review.update(date=str(today),plan_revision=1,today_state="already_trained" if state["started"] else body["today_state"],
+    review.update(date=str(today),plan_revision=state["plan"]["revision"],today_state="already_trained" if state["started"] else body["today_state"],
                   available_minutes=state["available"],weekly_available_minutes=state["weekly"],
                   load_status=body["load_status"],recovery_mode=body["recovery_mode"],session_outcomes=outcomes,
                   reduction_cap_minutes=body["reduction_cap_minutes"])
@@ -136,6 +137,10 @@ def preview_daily(user,today,body):
                           approval={"owner_id":user.pk,"plan_fingerprint":digest(plan),"approved":True,"source_status":"accepted_scientific_open_draft"},
                           store=_CurrentRecovery(user.pk,state["recovery"],today),consented=state["recovery"] is not None)
     if native["proposal"] and (native["proposal"]["kind"] not in ("endurance","recovery") or body["recovery_mode"]!="manual"):raise InputError("Unexpected candidate")
-    return {"mode":"daily_adaptation_preview","status":"review_only","as_of":str(today),
+    out={"mode":"daily_adaptation_preview","status":"review_only","as_of":str(today),
             **{k:native[k] for k in ("action","proposal","blockers","review_flags","budget","automatic_save","prescription_enabled","no_rescheduling_or_makeup")},
             "recovery_unknown":native["recovery"]["unknown"],"notice":"Revisión de duración y sensaciones declaradas. Ningún cambio se guarda; no hay autorización fisiológica, aumento ni recolocación de sesiones."}
+
+    from .daily_acceptance import offer_daily
+    offer_daily(user,today,state,body,native,out)
+    return out
