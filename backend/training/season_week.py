@@ -68,3 +68,49 @@ def easy_roles(item,main_day,index,profile,race,specific):
     step=item["steps"][1]
     if step["target"]=="power" and index%2==0:
         step["high"]=(step["low"]+step["high"])//2
+
+
+def season_projection(today, competitions, planning, observations, booked):
+    """Illustrative distribution only. Never feed projected sessions into history."""
+    from cycling_planner.planner import MAX_DAYS, MAX_SESSION, allocate_days, events, outline
+    start=today+timedelta(days=7-today.weekday())
+    races=events(planning["events"])
+    horizon=max([6]+[(e["date"]-start).days//7+2 for e in races])
+    weeks=outline(today,start,races,min(52,horizon))["weeks"]
+    availability=planning["availability"]
+    totals=[]
+    for offset in (3,2):
+        left=start-timedelta(weeks=offset)
+        samples=[r for r in observations if str(left)<=r["date"]<str(left+timedelta(days=7))]
+        totals.append((int(sum(r["duration_s"] for r in samples)//60),
+                       len({r["date"] for r in samples}),
+                       int(max((r["duration_s"] for r in samples),default=0)//60)))
+    ceiling=min(availability["weekly_minutes"] or 0,*(t[0] for t in totals))
+    slots=min(MAX_DAYS,*(t[1] for t in totals))
+    longest=min(MAX_SESSION,max(t[2] for t in totals))
+    result=[]
+    for w in weeks:
+        monday=date.fromisoformat(w["week_start"])
+        row=cycle(monday,competitions)
+        focus=w["focus"]
+        if focus=="taper_review" and row["tag"]!="before":
+            row.update(tag="taper",label="Aproximación a la prueba A")
+        elif focus=="development_review" and row["tag"]=="base":
+            row.update(tag="development",label="Desarrollo · regularidad y técnica")
+        occupied=any(monday<=d<monday+timedelta(days=7) for d in booked)
+        if occupied:
+            detail="Hay sesiones en el calendario. Revisa lo ya planificado."
+        elif row["tag"] in ("before","race","return","taper"):
+            detail="Revisa el tiempo de competición y la recuperación antes de asignar minutos."
+        else:
+            days=allocate_days(monday,availability["daily_minutes"],longest,set(),set(),slots,ceiling)
+            names=("Lu","Ma","Mi","Ju","Vi","Sá","Do")
+            # Mirror the cap on recovery following a long ride.
+            for d in sorted(days):
+                if days.get(d-timedelta(days=1),0)>=90:
+                    days[d]=min(days[d],45)
+            detail=(" · ".join(f"{names[d.weekday()]} {m}" for d,m in sorted(days.items()))
+                    +f" · {sum(days.values())} min en total" if days else
+                    "Revisa la disponibilidad y los registros de las dos últimas semanas completas.")
+        result.append(dict(row,detail=detail))
+    return result

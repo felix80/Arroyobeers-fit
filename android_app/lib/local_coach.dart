@@ -455,9 +455,10 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("${row['date']} · ${row['discipline']} · prioridad ${row['priority']}"),
           for(final note in r['weekly_context']??[]) Text(note.toString()),
           if(config?['roadmap'] is List)
-            ExpansionTile(title:const Text('Próximas seis semanas'),subtitle:const Text('Orientación sin guardar sesiones'),children:[
+            ExpansionTile(title:const Text('Plan de temporada'),subtitle:const Text('Previsión en minutos · sin guardar sesiones'),children:[
+              const Padding(padding:EdgeInsets.all(12),child:Text('Ejemplo según tus dos últimas semanas completas registradas y tu disponibilidad. Se recalcula al abrir el borrador. Revisa cada semana antes de entrenar.')),
               for(final week in config!['roadmap'])
-                ListTile(dense:true,title:Text(week['label'].toString()),subtitle:Text("${week['start']} — ${week['end']}")),
+                ListTile(dense:true,title:Text(week['label'].toString()),subtitle:Text("${week['start']} — ${week['end']}\n${week['detail'] ?? ''}")),
             ]),
           if(config?['horizon']!=null)Text(config!['horizon'].toString()),
           if(config?['focus']!=null)Text(focuses[config!['focus']]??'Revisión semanal',style:Theme.of(context).textTheme.titleMedium),

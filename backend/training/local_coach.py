@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.28.0"
+VERSION="0.30.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -171,7 +171,7 @@ def prepare_draft(user,today):
     ticket=signing.dumps({"uid":user.pk,"date":today.isoformat(),
                           "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},
                          salt="cycling-draft-review-v1")
-    return {"weekly_context":weekly_context(user,today),"structure_options":recommend(user,snapshot,today,planning,existing),**review_checklist(planning,context,report,existing,today),"ticket":ticket}
+    return {"weekly_context":weekly_context(user,today),"structure_options":recommend(user,snapshot,today,planning,existing,report["native_activities"]),**review_checklist(planning,context,report,existing,today),"ticket":ticket}
 
 
 def review_checklist(planning,context,report,existing,today):

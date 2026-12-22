@@ -190,7 +190,7 @@ def progression(user, today, kind):
                                s.get("target")=="power" for s in last.steps)
 
 
-def recommend(user, snapshot, today, planning, existing):
+def recommend(user, snapshot, today, planning, existing, observations):
     """Provisional suggestion only. Preview still requires the full review."""
     from cycling_planner.planner import events, outline
     result=options(snapshot,today)
@@ -198,7 +198,10 @@ def recommend(user, snapshot, today, planning, existing):
     week=outline(today,start,events(planning["events"]),1)["weeks"][0]
     focus=week["focus"]
     result["focus"]=focus
-    result["roadmap"]=roadmap(today,snapshot["competitions"])
+    from .season_week import season_projection
+    from .models import Workout
+    booked=set(Workout.objects.filter(user=user,date__gte=start,date__lt=start+timedelta(weeks=52)).values_list("date",flat=True).distinct())
+    result["roadmap"]=season_projection(today,snapshot["competitions"],planning,observations,booked)
     race=next((e for e in planning["events"] if e["id"]==week["next_primary_event_id"]),None)
     if race:
         result["horizon"]=f"Prueba A · {race['date']} · {week['days_from_week_end_to_primary']} días desde el domingo de la semana propuesta."

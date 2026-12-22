@@ -37,7 +37,7 @@ class LocalCoachTests(TestCase):
             self.assertEqual(self.post(body).status_code,400)
     def test_setup(self):
         r=self.client.get("/api/local-coach/").json()
-        self.assertEqual(r["engine"],"0.28.0");self.assertFalse(r["plan_creation_enabled"])
+        self.assertEqual(r["engine"],"0.30.0");self.assertFalse(r["plan_creation_enabled"])
     def test_unauthenticated(self):
         client=APIClient();self.assertIn(client.post("/api/local-coach/",{},format="json").status_code,(401,403))
     def test_conflicting_context_blocks(self):

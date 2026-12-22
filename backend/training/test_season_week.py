@@ -32,3 +32,17 @@ class SeasonTests(SimpleTestCase):
     def test_beginner(self):
         snap=dict(profile=dict(has_power=True,experience="beginner"),ftp_history=[dict(date=str(self.today),watts=238)],hr_history=[])
         self.assertEqual(set(options(snap,self.today)["choices"]),{"easy","deload"})
+
+    def test_projection(self):
+        from .season_week import season_projection
+        event=dict(self.race,id="1",discipline="mtb_other",priority="A",date="2027-03-14")
+        planning=dict(events=[event],availability=dict(weekly_minutes=420,daily_minutes=dict(mon=60,thu=0,sat=180,sun=240)))
+        observations=[dict(date=f"2026-12-{day:02d}",duration_s=3600) for day in (7,8,14,15)]
+        plan=season_projection(self.today,[event],planning,observations,{date(2027,1,5)})
+        self.assertEqual(len(plan),12)
+        self.assertIn("120 min",plan[0]["detail"])
+        self.assertNotIn("Ju",plan[0]["detail"])
+        self.assertIn("calendario",plan[1]["detail"])
+        self.assertEqual([r["tag"] for r in plan[-4:]],["taper","before","race","return"])
+        self.assertNotIn("en total",plan[-1]["detail"])
+        self.assertIn("disponibilidad",season_projection(self.today,[event],planning,[],set())[0]["detail"])

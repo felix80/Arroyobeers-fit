@@ -241,25 +241,9 @@ def _plan(today,history,p,context,source):
     slots=daycap-len(occupied_days)
     if remaining<MIN_SESSION or slots<=0:
         blockers.append("no_remaining_budget");return result
-    candidates={}
-    for i,name in enumerate(DAYS):
-        d=start+timedelta(days=i)
-        if d not in occupied_days and d not in reserve:
-            c=min(avail.get(name,0),max_session,MAX_SESSION)
-            if c>=MIN_SESSION:candidates[d]=c
-    if not candidates:blockers.append("no_available_days");return result
-    chosen=[]
-    # Prefer separation; among equal separation prefer more capacity, then date.
-    for _ in range(min(slots,len(candidates),remaining//MIN_SESSION)):
-        def rank(d):
-            neighbors=occupied_days|set(chosen)
-            return (min((abs((d-e).days) for e in neighbors),default=7),candidates[d],-d.weekday())
-        chosen.append(max(set(candidates)-set(chosen),key=rank))
-    durations={d:MIN_SESSION for d in chosen};left=remaining-MIN_SESSION*len(chosen)
-    while left>0:
-        options=[d for d in chosen if durations[d]<candidates[d]]
-        if not options:break
-        d=min(options,key=lambda d:(durations[d]/candidates[d],d));increase=min(5,left,candidates[d]-durations[d]);durations[d]+=increase;left-=increase
+    durations=allocate_days(start,avail,max_session,occupied_days,reserve,slots,remaining)
+    if not durations:blockers.append("no_available_days");return result
+    chosen=list(durations)
     kind="recovery" if focus=="post_event_review" else "endurance"
     # Taper/recovery review does not itself produce a high-intensity target.
     draft=[session(d,durations[d],kind,target) for d in sorted(chosen)]
@@ -307,3 +291,26 @@ def plan_native(snapshot,expected_user_id,planning,verified_days,context):
         if (d,disc) not in declared and not (disc=="mtb_other" and any((d,x) in declared for x in ("mtb_marathon","mtb_xco"))):
             raise InputError("Competición del historial no representada en planning.events")
     return _plan(today,native_history(report,verified_days),p,c,"phase6_native_plus_manual_day_verification")
+
+
+def allocate_days(start,avail,max_session,occupied_days,reserve,slots,remaining):
+    candidates={}
+    for i,name in enumerate(DAYS):
+        d=start+timedelta(days=i)
+        if d not in occupied_days and d not in reserve:
+            c=min(avail.get(name,0),max_session,MAX_SESSION)
+            if c>=MIN_SESSION:candidates[d]=c
+    if not candidates:return {}
+    chosen=[]
+    # Prefer separation; among equal separation prefer more capacity, then date.
+    for _ in range(min(slots,len(candidates),remaining//MIN_SESSION)):
+        def rank(d):
+            neighbors=occupied_days|set(chosen)
+            return (min((abs((d-e).days) for e in neighbors),default=7),candidates[d],-d.weekday())
+        chosen.append(max(set(candidates)-set(chosen),key=rank))
+    durations={d:MIN_SESSION for d in chosen};left=remaining-MIN_SESSION*len(chosen)
+    while left>0:
+        options=[d for d in chosen if durations[d]<candidates[d]]
+        if not options:break
+        d=min(options,key=lambda d:(durations[d]/candidates[d],d));increase=min(5,left,candidates[d]-durations[d]);durations[d]+=increase;left-=increase
+    return durations
