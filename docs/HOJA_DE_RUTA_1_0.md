@@ -1,0 +1,52 @@
+# Arroyobeers Fit 1.0
+
+Referencia aprobada por el titular. Punto de partida: fase 62, 0.30.0.
+Raspberry Pi, Android, motor local único y modelos individuales. Desarrollo por bloques;
+solo pedir intervención para verificaciones reales, instalación o decisiones del titular.
+La validación prospectiva debe empezar en paralelo cuando estén disponibles las evidencias.
+Cada entrega actualiza el manual y conserva datos y funcionalidades.
+
+| Bloque | Versión objetivo | Fases | Alcance |
+|---|---|---|---|
+| Calidad de datos | 0.31 | 63-69 | Auditoría, tiempo, sensores, anomalías, calibraciones, calendario, cálculo incremental |
+| Fisiología | 0.32 | 70-79 | NP, IF, trabajo, TSS, TRIMP, sRPE, carga aguda/crónica, curva potencia-duración, CP/W′, FTP, umbrales, desacoplamiento, durabilidad |
+| Recuperación | 0.33 | 80-87 | Sueño, VFC, FC reposo, sensaciones, recuperación, fatiga, interrupciones y retorno |
+| Planificación | 0.34 | 88-99 | Límites individualizados, progresión, distribución de intensidad, periodización, descargas, competiciones y replanificación |
+| Biblioteca | 0.35 | 100-111 | Recuperación, resistencia, tempo, sweet spot, umbral, VO₂max, anaeróbico, sprint, cadencia, durabilidad, simulaciones y pruebas |
+| Modalidad | 0.36 | 112-118 | XCO, XCM, carretera, gran fondo, indoor, pulso, sensaciones |
+| Aprendizaje | 0.37 | 119-130 | Cumplimiento real, intervalos, RPE, respuesta a carga, recuperación, eficacia, perfil, predicción, estancamiento, adaptación, incertidumbre y reversión |
+| Competición | 0.38 | 131-138 | GPX, pendientes, segmentos, tiempo, ritmo, nutrición, simulación y evaluación |
+| Garmin | 0.39 | 139-145 | Incremental, reintentos, enlaces, FIT, compatibilidad, sensores, envío si está autorizado |
+| Validación | 0.40 | 146-155 | Evidencia, matemáticas, evaluación temporal, simulación, comparación, piloto individual/club, errores, seguridad, revisión externa |
+| Interfaz | 0.50 | 156-165 | Identidad del club, organización clara, modo oscuro, perfiles, integración, retos, rendimiento y manual |
+| Infraestructura | 0.60 | 166-175 | Rendimiento, colas, concurrencia, seguridad, almacenamiento, restauración, monitorización y hardware medido |
+| Estable | 1.0 | 176-180 | Auditoría integral, correcciones, candidata, documentación y publicación |
+
+## Primer bloque
+
+- 63: corregir riesgo de recreación de clave global FIT al iniciar otro usuario; probar alcance multiusuario.
+- 64: revisar ventanas delimitadas por eventos explícitos incluso cuando el archivo global requiere revisión. Mantenerlas separadas de las ventanas calificadas.
+- 65: contabilizar candidatos e identidades revisadas; atribuir muestras solo con evidencia suficiente.
+- 66: separar ausencia de timestamp, ausencia de valor, valores inválidos y ceros válidos. No deducir causa física de una ausencia.
+- 67: comparar FTP candidato registrado con último registro fechado del titular y contar disponibilidad de umbrales. Separar registro declarado de calibración por dispositivo.
+- 68: registrar días con archivos calificados, solapamientos y fechas incoherentes; ausencia de actividad sigue siendo desconocida.
+- 69: cachear los diagnósticos por serie, versión y contenido cifrado, con invalidación y borrado en cascada.
+
+Estado 0.31: implementado el informe común y caché opcional; quedan el ensayo real, confirmación de procedencia por sensor, historial de peso/calibración por dispositivo, confirmación persistente del calendario y conexión de métricas calificadas con el motor fisiológico.
+
+## Ensayo local de fase 63–69
+
+Tras migrar la base de datos de ensayo, ejecutar desde backend con el entorno privado
+del servicio y su clave existente:
+
+```bash
+.venv/bin/python manage.py audit_activity_quality --username NOMBRE --consent-own-account --cache
+```
+
+Repítelo con las mismas fechas y compara cache_hits, computed, failed y los grupos.
+El diagnóstico excluye el día en curso y las actividades demo. No descarga, repara
+ni escribe actividades. La opción --cache solo escribe evidencia derivada cifrada.
+Un cambio de contenido, metadatos de enlace o versión invalida la caché. Los grupos
+de revisión nunca se convierten en carga verificada; los registros históricos sin
+archivo se contabilizan. Los datos no prueban días de descanso, comparabilidad
+fisiológica ni causa de pérdida de señal.

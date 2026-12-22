@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.30.0"
+VERSION="0.31.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -45,7 +45,11 @@ def scientific_report(user,today):
             "power_samples":w["power_histogram_classification"]["total_valid_channel_samples"],
             "hr_samples":w["hr_histogram_classification"]["total_valid_channel_samples"],
             "calendar_complete":False}
+    recorded=models.Activity.objects.filter(user=user,date__gte=today-timedelta(days=90),date__lt=today).exclude(source="demo")
+    archived=models.ActivitySeries.objects.filter(activity__in=recorded).count()
     result.update(status="analysis_only",summary={"windows":windows,
+        "archive_coverage":{"recorded":recorded.count(),"archived":archived,
+                            "integrity_verified":False},
         "excluded_open_day_sessions":report["quality"]["excluded_open_day_sessions"]},
         reasons=["No se interpreta la ausencia de actividad como descanso.",
                  "FTP, umbrales, sensores y temporización histórica pendientes de comprobación.",

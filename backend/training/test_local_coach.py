@@ -23,6 +23,7 @@ class LocalCoachTests(TestCase):
         r=self.post();self.assertEqual(r.status_code,200);p=r.json();self.assertEqual(p["status"],"analysis_only")
         w=p["summary"]["windows"]["last_7"];self.assertEqual(w["observed_sessions"],1);self.assertEqual(w["observed_minutes"],75)
         self.assertEqual(p["summary"]["excluded_open_day_sessions"],1)
+        self.assertEqual(p["summary"]["archive_coverage"],{"recorded":1,"archived":0,"integrity_verified":False})
         self.assertFalse(w["calendar_complete"]);self.assertFalse(p["prescription_enabled"])
         self.assertFalse(p["historical_calibration_verified"]);self.assertNotIn("tss",str(w))
         self.assertFalse(Workout.objects.exists())
@@ -37,7 +38,7 @@ class LocalCoachTests(TestCase):
             self.assertEqual(self.post(body).status_code,400)
     def test_setup(self):
         r=self.client.get("/api/local-coach/").json()
-        self.assertEqual(r["engine"],"0.30.0");self.assertFalse(r["plan_creation_enabled"])
+        self.assertEqual(r["engine"],"0.31.0");self.assertFalse(r["plan_creation_enabled"])
     def test_unauthenticated(self):
         client=APIClient();self.assertIn(client.post("/api/local-coach/",{},format="json").status_code,(401,403))
     def test_conflicting_context_blocks(self):

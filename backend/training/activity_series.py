@@ -134,12 +134,17 @@ def read_series(owner_id, activity_id, key):
         activity_id=activity_id, activity__user_id=owner_id).first()
     if row is None:
         return None
+    return read_series_row(row, key)
+
+
+def read_series_row(row, key):
+    """Authenticate an already owner-scoped row; caller supplies the archive key."""
     if row.version != VERSION or row.source_digest != row.activity.file_digest:
         raise SeriesError("archive conflict")
     payload = bytes(row.payload)
     if len(payload) != row.stored_bytes:
         raise SeriesError("archive size mismatch")
-    body = decrypt(payload, key, aad(owner_id, activity_id, row.source_digest), row.plain_bytes)
+    body = decrypt(payload, key, aad(row.activity.user_id, row.activity_id, row.source_digest), row.plain_bytes)
     if body.get("version") != VERSION or body["series"]["fit_sha256"] != row.source_digest:
         raise SeriesError("archive digest mismatch")
     return body
@@ -148,7 +153,7 @@ def read_series(owner_id, activity_id, key):
 def prepare_key(owner_id, *, create=False):
     # Refuse to create a replacement key while existing evidence is present.
     first = ActivitySeries.objects.filter(activity__user_id=owner_id).order_by("pk").first()
-    key = load_key(create=create and first is None)
+    key = load_key(create=create and not ActivitySeries.objects.exists())
     if first is not None:
         read_series(owner_id, first.activity_id, key)
     return key

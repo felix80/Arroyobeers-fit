@@ -592,6 +592,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               title:Text({'last_7':'Últimos 7 días','last_30':'Últimos 30 días','last_90':'Últimos 90 días'}[key]!),
               subtitle:Text("${windows[key]['observed_sessions']} actividades · ${windows[key]['observed_minutes']} min\nMuestras: ${windows[key]['power_samples']} potencia · ${windows[key]['hr_samples']} FC"),
             )),
+        if(summary is Map && summary['archive_coverage'] is Map)
+          Text("Series FIT archivadas (90 días cerrados): ${summary['archive_coverage']['archived']} de ${summary['archive_coverage']['recorded']} actividades. La cobertura no acredita la integridad ni la calibración."),
         for(final reason in r['reasons']??[])Padding(padding:const EdgeInsets.only(top:6),child:Text('• $reason')),
         if(r['notice']!=null&&r['replanning']!=true)Text(r['notice'].toString()),
         if(isReview&&(r['season'] as List?)?.isNotEmpty==true)

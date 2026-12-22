@@ -290,3 +290,11 @@ class ChallengeActivity(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["participant","activity"],name="challenge_unique_activity")]
+
+
+class ActivityQualityCache(models.Model):
+    """Encrypted, disposable derived evidence, deleted with its source series."""
+    series = models.OneToOneField(ActivitySeries, on_delete=models.CASCADE)
+    fingerprint = models.CharField(max_length=64, editable=False)
+    payload = models.BinaryField(editable=False)
+    plain_bytes = models.PositiveIntegerField(editable=False)
