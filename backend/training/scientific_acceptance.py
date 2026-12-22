@@ -57,13 +57,14 @@ def offer_draft(user,today,review,out,native_rows,existing):
         out.update(status="blocked",can_accept=False,plan_creation_enabled=False,sessions=[],draft_minutes=0)
         out["reasons"].append(reason)
         return out
-    if structured:
-        from .structured import structure
-        from garmin_bridge.django_source import snapshot_from_models
-        from . import models
-        native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows,user=user)
-        out["draft_minutes"]=sum(r["minutes"] for r in native_rows)
+    from .structured import structure
+    from garmin_bridge.django_source import snapshot_from_models
+    from . import models
+    native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows,user=user)
+    out["draft_minutes"]=sum(r["minutes"] for r in native_rows)
     rows=_validated_rows(native_rows,week,structured)
+    from cycling_planner.periodization import distribution
+    out["basis"]["planned_distribution"]=distribution(rows,out["basis"]["budget"])
     reason=weekly_guard(user,today,review,rows,existing,current=live)
     if reason:
         out.update(status="blocked",can_accept=False,plan_creation_enabled=False,sessions=[],draft_minutes=0)

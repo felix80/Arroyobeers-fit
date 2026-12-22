@@ -7,7 +7,7 @@ from cycling_engine.metrics import InputError,obj,arr,integer,boolean,iso_date,r
 from cycling_analysis import analyze
 from garmin_bridge import build_report
 
-VERSION="0.8.0"
+VERSION="0.9.0"
 DAY=timedelta(days=1)
 DAYS=("mon","tue","wed","thu","fri","sat","sun")
 DISC=("road","mtb_marathon","mtb_xco","mtb_other","gravel","indoor","other")
@@ -41,7 +41,7 @@ def events(raw):
         out.append({"id":eid,"date":iso_date(e.get("date"),"event.date"),"discipline":disc,"priority":priority,
             "estimated_minutes":integer(e["estimated_minutes"],"race minutes",minimum=1,maximum=1440) if e.get("estimated_minutes") is not None else None})
     if len(out)>200:raise InputError("Demasiados eventos")
-    return sorted(out,key=lambda e:(e["date"],e["id"]))
+    return sorted(out,key=lambda e:(e["date"],("A","B","C","unknown").index(e["priority"]),e["id"]))
 
 def outline(today,start,event_list,weeks):
     out=[]
@@ -53,6 +53,7 @@ def outline(today,start,event_list,weeks):
         upcoming=[e for e in event_list if e["date"]>right and e["priority"]=="A"]
         target=upcoming[0] if upcoming else None
         nearby=[e for e in event_list if right<e["date"]<=right+timedelta(days=7)]
+        next_secondary=next((e for e in event_list if e["date"]>right and e["priority"]=="B"),None)
         gap=(target["date"]-right).days if target else None
         if within:focus="competition_review"
         elif previous:focus="post_event_review"
@@ -63,7 +64,9 @@ def outline(today,start,event_list,weeks):
         out.append({"week_start":left.isoformat(),"week_end":right.isoformat(),"focus":focus,
             "event_ids":[e["id"] for e in within],"prior_event_ids":[e["id"] for e in previous],
             "upcoming_event_ids":[e["id"] for e in nearby],"next_primary_event_id":target["id"] if target else None,
-            "days_from_week_end_to_primary":gap,"planned_volume_minutes":None,"sessions":None,
+            "days_from_week_end_to_primary":gap,
+            "next_secondary_event_id":next_secondary["id"] if next_secondary else None,
+            "planned_volume_minutes":None,"sessions":None,
             "status":"conceptual_not_prescribed"})
     # Group contiguous weeks with identical focus and same primary goal; no fixed mesocycle loads.
     blocks=[]
@@ -218,6 +221,7 @@ def _plan(today,history,p,context,source):
     for e in races:race_by_day[e["date"]]+=e["estimated_minutes"] or 0
     if any(v>avail.get(DAYS[d.weekday()],0) for d,v in race_by_day.items()):blockers.append("race_availability_requires_review")
     race_days={e["date"] for e in races}
+    if len(race_days)!=len(races):blockers.append("multiple_races_same_day")
     focus=season["weeks"][0]["focus"]
     review_focus=focus in ("competition_review","post_event_review","taper_review")
     reviewed=p.get("reviewed_weekly_cap_minutes")
@@ -241,6 +245,8 @@ def _plan(today,history,p,context,source):
     slots=daycap-len(occupied_days)
     if remaining<MIN_SESSION or slots<=0:
         blockers.append("no_remaining_budget");return result
+    from .periodization import MINUTES_AFTER_LONG
+    if focus=="post_event_review":max_session=min(max_session,MINUTES_AFTER_LONG)
     durations=allocate_days(start,avail,max_session,occupied_days,reserve,slots,remaining)
     if not durations:blockers.append("no_available_days");return result
     chosen=list(durations)

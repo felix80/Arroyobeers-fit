@@ -90,6 +90,7 @@ void main(){
       calls.add(body);
       if(body['action']=='prepare_draft')return {
         'mode':'draft_checklist','ticket':'test-ticket',
+        'structure_options':{'suggested':'open/deload','references':<String,dynamic>{},'choices':{'easy':'Resistencia','deload':'Descarga'}},
         'days':[{'date':'2026-12-19','sessions':0,'minutes':0},{'date':'2026-12-18','sessions':1,'minutes':45}],
         'availability':{'weekly_minutes':240,'daily_minutes':{'mon':60}},
         'existing_sessions':[],'competitions':[],'wellbeing':{'sleep':4,'legs':4,'stress':4,'motivation':4},
@@ -117,6 +118,7 @@ void main(){
     expect(calls.length,2);
     expect(calls.last['confirmed_dates'],['2026-12-19','2026-12-18']);
     expect(calls.last['ticket'],'test-ticket');
+    expect(calls.last['structure'],{'mode':'open','kind':'deload','confirmed':true});
     expect(calls.last['action'],'preview_draft');
     expect(find.text('Borrador semanal para revisión'),findsOneWidget);
     expect(find.byKey(const ValueKey('local-save')),findsNothing);

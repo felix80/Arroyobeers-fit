@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.33.0"
+VERSION="0.34.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -83,6 +83,7 @@ BLOCKER_LABELS={
         "existing_session_conflicts_with_race_buffer":"Hay sesiones que coinciden con el margen de una competición.",
         "existing_session_availability_conflict":"Hay sesiones que exceden la disponibilidad declarada.",
         "race_duration_unknown":"Falta la duración prevista de una competición de la próxima semana.",
+        "multiple_races_same_day":"Hay varias competiciones el mismo día. Revisa si son duplicadas o incompatibles.",
         "race_availability_requires_review":"Falta revisar disponibilidad para competir.",
         "event_or_recovery_budget_requires_review":"Falta revisión de recuperación y volumen alrededor de la competición.",
     "no_remaining_budget":"No queda margen para añadir sesiones.",
@@ -200,7 +201,11 @@ def prepare_draft(user,today):
 
 
 def review_checklist(planning,context,report,existing,today):
-    return {"event_context":event_context(planning,today),"mode":"draft_checklist","status":"review_required",
+    event=event_context(planning,today)
+    if event:
+        from cycling_planner.periodization import event_cap_hint
+        event["cap_hint"]=event_cap_hint(today,report["native_activities"],planning["availability"],event)
+    return {"event_context":event,"mode":"draft_checklist","status":"review_required",
             "days":_review_days(report,today),"availability":planning["availability"],
             "existing_sessions":[{"date":r["date"].isoformat(),"title":r["title"],"minutes":r["minutes"]} for r in existing],
             "competitions":[{"date":e["date"],"discipline":e["discipline"],"priority":e["priority"]}

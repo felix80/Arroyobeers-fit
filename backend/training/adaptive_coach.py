@@ -30,6 +30,7 @@ ADAPT_LABELS={
     "calendar_changes_require_review":"Falta revisar cambios del calendario.",
     "decision_not_confirmed":"Falta elegir una decisión de revisión.",
     "automatic_progression_disabled":"La progresión automática está desactivada.",
+    "reviewed_progression_not_supported":"El aumento revisado requiere dos semanas verificadas, todas las sesiones realizadas, ninguna actividad sin enlace, buen estado actual y un límite que no exceda el volumen ya realizado.",
     "insufficient_verified_volume":"Duración verificada insuficiente.",
     "explicit_lower_reviewed_cap_required":"Para reducir, indica un límite menor que el techo de revisión.",
     "reviewed_cap_exceeds_nonprogression_ceiling":"El límite supera el techo sin progresión.",
@@ -160,7 +161,9 @@ def prepare_adaptation(user,today):
     ticket=_token({"uid":user.pk,"date":today.isoformat(),"archive":previous.pk,"archive_digest":previous.content_digest,
                   "fingerprint":_review_fingerprint(snapshot,planning,context,existing),"interruption_revision":live["revision"]},ADAPT_SALT)
     result=review_checklist(planning,context,report,existing,today)
-    result.update(weekly_context=weekly_context(user,today),structure_options=options(snapshot,today),mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
+    choices=options(snapshot,today)
+    choices["choices"]={k:v for k,v in choices["choices"].items() if k in ("easy","deload")}
+    result.update(weekly_context=weekly_context(user,today),structure_options=choices,mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
                   previous_sessions=previous.content["sessions"],observed_activities=_observed(snapshot,today))
     return result
 
@@ -189,6 +192,12 @@ def preview_adaptation(user,today,body):
         raise InputError("Enlaces inválidos")
     review={"date":today.isoformat(),"session_outcomes":outcomes,"action":body["decision"],
             "reviewed_cap_minutes":body["reviewed_cap_minutes"],**{k:body[k] for k in ADAPT_FLAGS}}
+    if body["decision"]=="consider_progression":
+        from .wellbeing import history_declines
+        if interruption_state(user,today)["status"]!="normal" or len(history_declines(user,today))>=2:
+            return {"status":"review_required","mode":"adaptive_preview","sessions":[],"can_accept":False,
+                    "reasons":["La pausa, vuelta o evolución de las sensaciones exige revisar antes de progresar."],
+                    "automatic_save":False,"automatic_progression":False,"prescription_enabled":False}
     native=replan_native(snapshot,user.pk,planning,reviewed,context,_previous_plan(previous),review)
     observed=native["adherence"]
     reasons=[ADAPT_LABELS.get(b,BLOCKER_LABELS.get(b.split(":")[-1],"Revisión adicional requerida.")) for b in native["blockers"]]
@@ -197,7 +206,8 @@ def preview_adaptation(user,today,body):
             "adherence":{k:observed[k] for k in ("planned_minutes","observed_minutes","observed_activities","outcome_counts",
                        "calendar_complete","unplanned_or_unlinked_activities","linked_observed_minutes","session_outcomes")},
             "calendar_source":"athlete_self_attestation","next_week_start":native["next_week_start"],"next_week_end":native["next_week_end"],
-            "nonprogression_ceiling_minutes":native["nonprogression_ceiling_minutes"],"automatic_save":False,
+            "nonprogression_ceiling_minutes":native["nonprogression_ceiling_minutes"],
+            "reviewed_progression_ceiling_minutes":native["reviewed_progression_ceiling_minutes"],"automatic_save":False,
             "prescription_enabled":False,"automatic_progression":False,"sessions":[],"plan":{"sessions":[]},
             "notice":"Comparación de duración y resultados declarados, no de intensidad ni diagnóstico. Borrador sin guardado."}
     if native["status"]=="draft_for_human_review":

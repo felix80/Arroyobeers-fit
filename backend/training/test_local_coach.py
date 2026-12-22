@@ -38,7 +38,7 @@ class LocalCoachTests(TestCase):
             self.assertEqual(self.post(body).status_code,400)
     def test_setup(self):
         r=self.client.get("/api/local-coach/").json()
-        self.assertEqual(r["engine"],"0.33.0");self.assertFalse(r["plan_creation_enabled"])
+        self.assertEqual(r["engine"],"0.34.0");self.assertFalse(r["plan_creation_enabled"])
     def test_unauthenticated(self):
         client=APIClient();self.assertIn(client.post("/api/local-coach/",{},format="json").status_code,(401,403))
     def test_conflicting_context_blocks(self):
@@ -279,6 +279,10 @@ class LocalCoachTests(TestCase):
         self.assertFalse(progression(self.user,self.today,"tempo"))
         w.rpe=6
         w.save()
+        self.assertFalse(progression(self.user,self.today,"tempo"))
+        w.steps=[dict(seconds=240,intensity="interval",target="power",low=181,high=202),
+                 dict(seconds=3360,intensity="active",target="open",low=None,high=None)]
+        w.save()
         self.assertTrue(progression(self.user,self.today,"tempo"))
         self.assertFalse(progression(self.user,self.today,"threshold"))
         w.completed=False
@@ -319,7 +323,9 @@ class LocalCoachTests(TestCase):
         self.assertEqual(check["structure_options"]["suggested"],"power/easy")
         a=Activity.objects.get(user=self.user,title="mine")
         Workout.objects.create(user=self.user,title="VO₂max",date=a.date,minutes=60,
-            steps=[dict(intensity="interval",target="power")],completed=True,linked_activity=a,rpe=6)
+            steps=[dict(seconds=120,intensity="interval",target="power",low=250,high=262),
+                   dict(seconds=3480,intensity="active",target="open",low=None,high=None)],
+            completed=True,linked_activity=a,rpe=6)
         def suggested():
             return self.post({"action":"prepare_draft"}).json()["structure_options"]["suggested"]
         self.assertEqual(suggested(),"power/vo2")
@@ -350,3 +356,30 @@ class LocalCoachTests(TestCase):
         self.profile.ftp=250
         self.profile.save()
         self.assertEqual(self.post(body).status_code,409)
+
+    def test_open_deload_and_distribution_no_sensor(self):
+        _,body=self.draft_fixture()
+        regular=self.post(body).json()
+        self.assertTrue(regular["can_accept"])
+        body["structure"]=dict(mode="open",kind="deload",confirmed=True)
+        result=self.post(body).json()
+        self.assertTrue(result["can_accept"],result)
+        self.assertLess(result["draft_minutes"],regular["draft_minutes"])
+        self.assertTrue(all(w["title"]=="Recuperación suave" and w["minutes"]<=45 for w in result["sessions"]))
+        summary=result["basis"]["planned_distribution"]
+        self.assertEqual(summary["draft_seconds"],result["draft_minutes"]*60)
+        self.assertEqual(summary["interval_seconds"],0)
+        self.assertFalse(summary["actual_intensity_assessed"])
+        self.assertEqual(summary["draft_seconds"],summary["recovery_seconds"]+summary["other_draft_seconds"])
+        self.assertTrue(all(s["target"]=="open" for w in result["sessions"] for s in w["steps"]))
+        self.assertFalse(Workout.objects.exists())
+
+    def test_same_day_competitions_do_not_silently_double_budget(self):
+        from .models import Competition
+        start=self.today-timedelta(days=self.today.weekday())+timedelta(days=7)
+        races=[Competition.objects.create(user=self.user,title="Race",discipline="mtb",date=start,priority=p) for p in ("A","B")]
+        _,body=self.draft_fixture()
+        body["event_review"]={"confirmed":True,"race_minutes":{str(r.pk):30 for r in races},"cap_minutes":180}
+        p=self.post(body).json()
+        self.assertIn("multiple_races_same_day",p["blockers"])
+        self.assertFalse(p["sessions"])

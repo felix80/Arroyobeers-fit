@@ -265,7 +265,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
         final id=row['id'].toString();final status=outcomes[id];
         return status=='skipped'||((status=='completed'||status=='partial')&&(links[id]?.isNotEmpty??false));
       })&&usedLinks.toSet().length==usedLinks.length&&adaptiveChecks.values.every((v)=>v)&&
-      (decision=='maintain'||(decision=='reduce'&&reducedCap!=null&&reducedCap! >= 0&&reducedCap! <= 10080))
+      (decision=='maintain'||(['reduce','consider_progression'].contains(decision)&&reducedCap!=null&&reducedCap! > 0&&reducedCap! <= 10080))
     );
     final config=r?['structure_options'] as Map?;
     final refs=config?['references'] as Map? ?? {};
@@ -584,14 +584,14 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             ExpansionTile(title:const Text('Plan de temporada'),subtitle:const Text('Previsión en minutos · sin guardar sesiones'),children:[
               const Padding(padding:EdgeInsets.all(12),child:Text('Ejemplo según tus dos últimas semanas completas registradas y tu disponibilidad. Se recalcula al abrir el borrador. Revisa cada semana antes de entrenar.')),
               for(final week in config!['roadmap'])
-                ListTile(dense:true,title:Text(week['label'].toString()),subtitle:Text("${week['start']} — ${week['end']}\n${week['detail'] ?? ''}")),
+                ListTile(dense:true,title:Text(week['label'].toString()),subtitle:Text("${week['start']} — ${week['end']}\n${week['detail'] ?? ''}${week['next_primary_date']!=null?'\nPróxima prueba A: ${week['next_primary_date']}':''}")),
             ]),
           if(config?['horizon']!=null)Text(config!['horizon'].toString()),
           if(config?['focus']!=null)Text(focuses[config!['focus']]??'Revisión semanal',style:Theme.of(context).textTheme.titleMedium),
           if(config?['reason']!=null)Text("Propuesta inicial · ${config!['reason']}"),
-          if(refs.isNotEmpty)...[
-            const Text('Elige solo una referencia vigente para el sensor que usarás. La adaptación diaria permite sustituir intervalos por recuperación.'),
-            if((r['weekly_context'] as List? ?? []).isNotEmpty && template!='open')
+          if(config!=null)...[
+            if(refs.isNotEmpty)const Text('Elige solo una referencia vigente para el sensor que usarás. La adaptación diaria permite sustituir intervalos por recuperación.'),
+            if((r['weekly_context'] as List? ?? []).isNotEmpty)
               TextButton.icon(icon:const Icon(Icons.trending_down),label:const Text('Prefiero descargar tras revisar mi recuperación'),
                 onPressed:template.endsWith('/deload')?null:()=>setState((){
                   template="${template.split('/').first}/deload";
@@ -599,16 +599,19 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
                 })),
             DropdownButton<String>(value:template,isExpanded:true,items:[
               const DropdownMenuItem(value:'open',child:Text('Esfuerzo libre')),
+              const DropdownMenuItem(value:'open/deload',child:Text('Descarga · esfuerzo libre')),
               for(final mode in refs.keys)
-                for(final entry in (config!['choices'] as Map).entries)
+                for(final entry in (config['choices'] as Map).entries)
                   if(['easy','deload'].contains(entry.key)||(mode=='power'&&!isAdaptive&&event==null))
                     DropdownMenuItem(value:'$mode/${entry.key}',child:Text("${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']??'Perfil'}")),
             ],onChanged:(v)=>setState((){template=v??'open';checks['efforts_reviewed']=false;})),
-            if(template!='open')const Text('Confirma que la referencia y el esfuerzo son adecuados al revisar los esfuerzos recientes. Los intervalos requieren una sesión de 50 min, semana sin sesiones previas y todas las sensaciones de 4 o 5.'),
+            if(!template.startsWith('open'))const Text('Confirma la referencia y el esfuerzo. Los intervalos requieren una sesión de 50 min separada de salidas largas, semana sin sesiones previas y sensaciones de 4 o 5 sin deterioro reciente relevante.'),
           ],
           if(event!=null)...[
             Text("${focuses[event['focus']]} · ${event['week_start']} — ${event['week_end']}",style:Theme.of(context).textTheme.titleMedium),
             const Text('Indica minutos completos para esta revisión. Incluye las carreras y las sesiones ya previstas en el límite semanal. El entrenador puede reducirlo.'),
+            if(event['cap_hint'] is Map && event['cap_hint']['suggested_total_cap_minutes']!=null)
+              Text("Punto de partida orientativo: ${event['cap_hint']['suggested_total_cap_minutes']} min (referencia de ${event['cap_hint']['observed_reference_minutes']} min registrados). No es un límite fisiológico; ajusta tras revisar tus circunstancias."),
             for(final race in races)
               TextField(key:ValueKey("race-${race['id']}"),keyboardType:TextInputType.number,
                 decoration:InputDecoration(labelText:"Carrera ${race['date']} · ${race['discipline']} · ${race['priority']}",helperText:'Duración estimada en minutos (1–1440)'),
@@ -625,7 +628,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("${item.value}: ${wellbeing?[item.key]??'Sin registrar'}"),
           const Text('Si tienes síntomas o necesitas revisar tu recuperación, no confirmes el borrador. Actualiza tus sensaciones desde Inicio.'),
           for(final item in checkLabels.entries)
-            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.key=='efforts_reviewed'&&template!='open'?'Confirmo la referencia, el sensor y la intensidad elegida tras revisar los esfuerzos recientes.':item.value),
+            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.key=='efforts_reviewed'&&!template.startsWith('open')?'Confirmo la referencia, el sensor y la intensidad elegida tras revisar los esfuerzos recientes.':item.value),
               value:checks[item.key],onChanged:(v)=>setState(()=>checks[item.key]=v==true)),
           if(isAdaptive)...[
             const Divider(),
@@ -651,8 +654,10 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
                 DropdownMenuItem(value:'unknown',child:Text('Selecciona una decisión')),
                 DropdownMenuItem(value:'maintain',child:Text('Mantener sin aumentar el volumen')),
                 DropdownMenuItem(value:'reduce',child:Text('Reducir el volumen')),
+                DropdownMenuItem(value:'consider_progression',child:Text('Revisar aumento dentro de lo ya realizado')),
               ],onChanged:(v)=>setState(()=>decision=v??'unknown')),
-            if(decision=='reduce')TextField(key:const ValueKey('adaptive-cap'),keyboardType:TextInputType.number,
+            if(decision=='consider_progression')const Text('Solo sesiones suaves y un límite explícito, sin superar lo ya realizado ni el menor volumen verificado. Requiere dos semanas revisadas y todas las sesiones realizadas. El límite no es una cuota.'),
+            if(['reduce','consider_progression'].contains(decision))TextField(key:const ValueKey('adaptive-cap'),keyboardType:TextInputType.number,
               decoration:const InputDecoration(labelText:'Límite semanal revisado (min)'),onChanged:(v)=>setState(()=>reducedCap=int.tryParse(v))),
           ],
           if(!ready)Text(confirmedDates.length<days.length?'Revisa las fechas pendientes.':!eventReady?'Completa el límite semanal, las carreras y la confirmación de recuperación.':!adaptiveReady?'Revisa los resultados y la decisión de volumen.':'Completa las confirmaciones solo si corresponden.'),
@@ -663,7 +668,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             if(isAdaptive)...{
               'session_outcomes':[for(final row in previous){'session_id':row['id'].toString(),'status':outcomes[row['id'].toString()],
                   'activity_ids':links[row['id'].toString()]?.toList()??<String>[] }],
-              'decision':decision,'reviewed_cap_minutes':decision=='reduce'?reducedCap:null,...adaptiveChecks,
+              'decision':decision,'reviewed_cap_minutes':['reduce','consider_progression'].contains(decision)?reducedCap:null,...adaptiveChecks,
             },
           }):null,child:const Text('Consultar borrador sin guardar')),
         ],
@@ -671,12 +676,22 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           Text("Previsto: ${adherence['planned_minutes']} min · Registrado: ${adherence['observed_minutes']} min"),
           Text("Actividades sin enlace: ${adherence['unplanned_or_unlinked_activities']}"),
           if(r['nonprogression_ceiling_minutes']!=null)Text("Techo de revisión sin progresión: ${r['nonprogression_ceiling_minutes']} min"),
+          if(r['reviewed_progression_ceiling_minutes']!=null)Text("Techo de aumento revisable dentro de lo observado: ${r['reviewed_progression_ceiling_minutes']} min"),
         ],
         if(isPreview&&r['status']=='draft_for_human_review')...[
           Text("${r['next_week_start']} — ${r['next_week_end']} · ${r['draft_minutes']} min de borrador"),
           if(basis!=null)...[
             if(budget!=null)
               Text("Límite de ${budget['cap_minutes']} min · ${budget['existing_minutes']} ya planificados · ${budget['race_minutes']} de competición"),
+            if(basis['planned_distribution'] is Map)ExpansionTile(title:const Text('Reparto del tiempo previsto'),children:[
+              Text("Intervalos: ${(basis['planned_distribution']['interval_seconds']/60).toStringAsFixed(1)} min"),
+              Text("Recuperación explícita: ${(basis['planned_distribution']['recovery_seconds']/60).toStringAsFixed(1)} min"),
+              Text("Otros pasos del borrador: ${(basis['planned_distribution']['other_draft_seconds']/60).toStringAsFixed(1)} min"),
+              Text("Tiempo ya previsto y carreras sin clasificar: ${(basis['planned_distribution']['unclassified_committed_seconds']/60).toStringAsFixed(1)} min"),
+              Text("Margen no asignado: ${basis['planned_distribution']['unused_minutes']} min"),
+              const Text('Son objetivos de planificación, no tiempo real en zonas ni distribución fisiológica medida.'),
+            ]),
+            if(!targeted&&basis['explanation']!=null)Text(basis['explanation']),
             if(targeted)...[
               Text("${basis['target_mode']=='power'?'Potencia':'Pulso'} · ${focuses[basis['focus']]??'Semana revisada'}"),
               if(basis['week_focus']!=null)Text("Trabajo de la semana · ${basis['week_focus']}"),

@@ -73,3 +73,12 @@ sueño, VFC, FC de reposo y sensaciones, prudencia ante cambios, pausa explícit
 y vuelta supervisada de planificación. Pendientes validación fisiológica,
 contexto y respuesta prospectiva; no existe diagnóstico, puntuación de
 recuperación o autorización médica automatizada. Sigue planificación 88–99.
+
+## Estado 0.34.0
+
+Fases 88–99: ver MOTOR_PLANIFICACION_88_99.md. Presupuesto y reparto de
+roles de entrenamiento, protección del calendario de carreras, descarga libre,
+puntos de revisión de bloques, dosis de intervalos revisable y aumento suave
+explícito únicamente dentro de la duración ya observada. No se confirma la
+respuesta fisiológica, ni se impone una distribución universal ni se automatiza
+la progresión. Continúa biblioteca de sesiones 100–111.

@@ -11,7 +11,7 @@ from cycling_planner import plan, plan_native
 from cycling_planner.planner import native_history
 from garmin_bridge import build_report
 
-VERSION="0.5.0"
+VERSION="0.6.0"
 DAY=timedelta(days=1)
 STATES=("completed","partial","skipped","unknown")
 ACTIONS=("maintain","reduce","consider_progression","unknown")
@@ -80,6 +80,7 @@ def review_adherence(previous,review,today,activities,day_states):
         detail.append({"session_id":sid,"planned_date":s["date"],"planned_minutes":s["minutes"],
             "declared_outcome":status,"linked_activity_count":len(ids),
             "linked_observed_minutes":rd(sec/60) if sec is not None else None,
+            "linked_observed_seconds":sec,
             "linked_dates":sorted({rows[x]["date"] for x in ids}),"intensity_adherence":"not_assessed",
             "rescheduled":any(rows[x]["date"]!=s["date"] for x in ids)})
     days=[{"date":(start+timedelta(days=i)).isoformat(),"status":day_states.get((start+timedelta(days=i)).isoformat(),"unknown")} for i in range(7)]
@@ -146,11 +147,16 @@ def adapt(today,previous,review,planning,activities,day_states,metrics,context,r
     if not boolean(r.get("other_load_reviewed",False),"other_load_reviewed"):block("other_load_requires_review")
     if not boolean(r.get("calendar_changes_reviewed",False),"calendar_changes_reviewed"):block("calendar_changes_require_review")
     if action=="unknown":block("decision_not_confirmed")
-    if action=="consider_progression":block("automatic_progression_disabled")
     reviewed=exact_int(r["reviewed_cap_minutes"],"reviewed_cap_minutes") if r.get("reviewed_cap_minutes") is not None else None
     actual=adherence["verified_actual_whole_minutes"]
     prior=adherence["planned_minutes"]
     ceiling=min(actual,prior) if actual is not None else None
+    from cycling_planner.periodization import progression_cap
+    progression_ceiling=progression_cap(prior,actual,base,adherence,recovery,planning,today)
+    if action=="consider_progression" and (progression_ceiling is None or reviewed is None
+            or not prior<reviewed<=progression_ceiling):
+        block("automatic_progression_disabled")
+        block("reviewed_progression_not_supported")
     if ceiling is not None and ceiling<20:block("insufficient_verified_volume")
     if action=="reduce" and (reviewed is None or ceiling is None or reviewed>=ceiling):
         block("explicit_lower_reviewed_cap_required")
@@ -167,14 +173,14 @@ def adapt(today,previous,review,planning,activities,day_states,metrics,context,r
         reasons.append({"code":"UNLINKED_ACTIVITY","message":"Hay registros sin vínculo explícito; no se confunden con sesiones programadas ni se descartan de la exposición observada.","source_ids":["REF-051"]})
     if recovery["hrv_change_pct_if_comparable"] is not None:
         reasons.append({"code":"HRV_CONTEXT_ONLY","message":"El cambio de HRV es descriptivo y no determina por sí solo si se debe progresar o descansar.","source_ids":["REF-061","REF-063"]})
-    if ceiling is not None:
+    if ceiling is not None and action!="consider_progression":
         reasons.append({"code":"NO_MAKEUP","message":"No se recuperan sesiones omitidas ni se eleva el volumen sobre lo programado o lo realmente verificado.","source_ids":["REF-042","REF-051"]})
     if action=="consider_progression":
-        reasons.append({"code":"PROGRESSION_REVIEW_ONLY","message":"La progresión queda como decisión de revisión; ni cumplimiento, ni récords ni HRV la autorizan por sí solos.","source_ids":["REF-037","REF-042","REF-063"]})
+        reasons.append({"code":"PROGRESSION_REVIEW_ONLY","message":"Solo se puede revisar un aumento suave respecto al plan anterior, con un límite explícito que no supere lo ya realizado ni el menor volumen verificado. No se aumenta la intensidad.","source_ids":["REF-037","REF-042","REF-063"]})
     if avail_delta is not None and avail_delta<0:
         reasons.append({"code":"AVAILABILITY_REDUCED","message":"Se detectó menos disponibilidad semanal declarada; el planificador aplica el nuevo límite y conserva las sesiones existentes.","source_ids":[]})
     if not blockers:
-        cap=min(ceiling,reviewed if reviewed is not None else ceiling)
+        cap=reviewed if action=="consider_progression" else min(ceiling,reviewed if reviewed is not None else ceiling)
         # Preserve event/taper review and any stricter human limit from phase 7.
         modified=deepcopy(planning)
         old=modified.get("reviewed_weekly_cap_minutes")
@@ -190,12 +196,12 @@ def adapt(today,previous,review,planning,activities,day_states,metrics,context,r
             cap=final_budget["cap_minutes"]
     if blockers:cap=None;draft=None
     status="draft_for_human_review" if draft is not None else "review_required"
-    mode="no_new_draft" if draft is None else "reduce_or_lower_constraints" if cap<prior else "maintain_no_increase"
+    mode="no_new_draft" if draft is None else "reduce_or_lower_constraints" if cap<prior else "reviewed_progression_within_observed" if cap>prior else "maintain_no_increase"
     # Fingerprint of the referenced plan and revision only; not a signature/auth mechanism.
     result={"version":VERSION,"as_of":today.isoformat(),"previous_plan_id":p["id"],"previous_plan_fingerprint":digest(p),
         "status":status,"reviewed_action":action,"adaptation_mode":mode,"blockers":sorted(blockers),
         "adherence":adherence,"indicators":metrics,"recovery_context":recovery,"review_confirmation":{"recent_load_status":planning.get("recent_load_status","unknown")},"availability_change_minutes":avail_delta,
-        "nonprogression_ceiling_minutes":ceiling,"final_budget":final_budget,"draft":draft or {"sessions":[]},
+        "nonprogression_ceiling_minutes":ceiling,"reviewed_progression_ceiling_minutes":progression_ceiling,"final_budget":final_budget,"draft":draft or {"sessions":[]},
         "draft_minutes":sum(s["minutes"] for s in draft["sessions"]) if draft is not None else None,
         "total_committed_minutes":sum(s["minutes"] for s in draft["sessions"])+final_budget["existing_minutes"]+final_budget["race_minutes"] if draft is not None else None,
         "next_week_start":base["next_week_start"],"next_week_end":base["next_week_end"],

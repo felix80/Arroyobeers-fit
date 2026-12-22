@@ -120,3 +120,30 @@ class AdaptiveCoachTests(TestCase):
         self.assertEqual(result["draft_minutes"],45)
         body.update(decision="reduce",reviewed_cap_minutes=30)
         self.assertEqual(self.post(body).json()["draft_minutes"],30)
+
+    def test_explicit_progression_within_observed_ceiling(self):
+        self.profile.daily_limits={str(i):0 if i==3 else 75 for i in range(7)};self.profile.save()
+        self.capture()
+        a,_=self.advance()
+        a.minutes=70;a.save()
+        Activity.objects.filter(user=self.user,date__lt=self.week).update(minutes=70)
+        p=self.post({"action":"prepare_adaptation"}).json()
+        body={"action":"preview_adaptation","ticket":p["ticket"],
+              "confirmed_dates":[d["date"] for d in p["days"]],
+              "session_outcomes":[{"session_id":str(self.workout.pk),"status":"completed","activity_ids":[str(a.pk)]}],
+              "decision":"consider_progression","reviewed_cap_minutes":66,"calendar_reviewed":True,
+              "efforts_reviewed":True,"load_reviewed":True,"symptoms_none":True,"missed_reviewed":True,
+              "unplanned_reviewed":True,"other_load_reviewed":True,"calendar_changes_reviewed":True}
+        result=self.post(body).json()
+        self.assertEqual(result["status"],"draft_for_human_review",result)
+        self.assertEqual(result["reviewed_progression_ceiling_minutes"],66)
+        self.assertEqual(result["basis"]["budget"]["cap_minutes"],66)
+        self.assertLessEqual(result["draft_minutes"],66)
+        self.assertFalse(result["automatic_progression"])
+        self.assertTrue(all(s["intensity"]!="interval" for w in result["sessions"] for s in w["steps"]))
+        blocked=self.post({**body,"reviewed_cap_minutes":67}).json()
+        self.assertIn("reviewed_progression_not_supported",blocked["blockers"])
+        self.assertFalse(blocked["sessions"])
+        blocked=self.post({**body,"reviewed_cap_minutes":None}).json()
+        self.assertIn("reviewed_progression_not_supported",blocked["blockers"])
+        self.assertEqual(Workout.objects.count(),2)

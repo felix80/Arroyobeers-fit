@@ -29,7 +29,9 @@ def cycle(start,events):
     elif previous:
         tag,label="return","Recuperación tras la prueba"
     elif any(str(end)<e["date"]<=str(end+timedelta(days=7)) for e in ordered):
-        tag,label="before","Semana previa · revisar el volumen"
+        upcoming=[e for e in ordered if str(end)<e["date"]<=str(end+timedelta(days=7))]
+        priority=min((e["priority"] for e in upcoming),key=lambda p:("A","B","C","unknown").index(p))
+        tag,label="before","Semana previa · prioridad "+priority+" · revisar el volumen"
     elif near and (date.fromisoformat(near["date"])-end).days<=42:
         tag="specific"
         label=course_focus(near)[0]+" · prioridad "+near["priority"]
@@ -47,11 +49,14 @@ def interval_slot(rows):
     # Keep a long ride distinct when another suitable slot is available.
     dates=[date.fromisoformat(r["date"]) for r in rows]
     longest=max(rows,key=lambda r:r["minutes"])
+    long_dates={date.fromisoformat(r["date"]) for r in rows if r["minutes"]>=90}
     def rank(row):
         d=date.fromisoformat(row["date"])
         adjacent=sum(abs((d-other).days)==1 for other in dates)
         return adjacent, row is longest and row["minutes"]>=90, d.weekday()>=5, d
-    return min((r for r in rows if r["minutes"]>=50),key=rank,default=None)
+    # Do not place an interval session adjacent to another long session.
+    return min((r for r in rows if r["minutes"]>=50 and not (r is longest and r["minutes"]>=90) and not any(
+        abs((date.fromisoformat(r["date"])-d).days)==1 for d in long_dates)),key=rank,default=None)
 
 
 def easy_roles(item,main_day,index,profile,race,specific):
@@ -78,17 +83,14 @@ def season_projection(today, competitions, planning, observations, booked):
     horizon=max([6]+[(e["date"]-start).days//7+2 for e in races])
     weeks=outline(today,start,races,min(52,horizon))["weeks"]
     availability=planning["availability"]
-    totals=[]
-    for offset in (3,2):
-        left=start-timedelta(weeks=offset)
-        samples=[r for r in observations if str(left)<=r["date"]<str(left+timedelta(days=7))]
-        totals.append((int(sum(r["duration_s"] for r in samples)//60),
-                       len({r["date"] for r in samples}),
-                       int(max((r["duration_s"] for r in samples),default=0)//60)))
+    from cycling_planner.periodization import observed_closed_weeks
+    totals=[(w["minutes"],w["activity_days"],w["longest_minutes"]) for w in observed_closed_weeks(today,observations)]
     ceiling=min(availability["weekly_minutes"] or 0,*(t[0] for t in totals))
     slots=min(MAX_DAYS,*(t[1] for t in totals))
     longest=min(MAX_SESSION,max(t[2] for t in totals))
     result=[]
+    block_weeks=0
+    prior_tag=None
     for w in weeks:
         monday=date.fromisoformat(w["week_start"])
         row=cycle(monday,competitions)
@@ -112,5 +114,14 @@ def season_projection(today, competitions, planning, observations, booked):
             detail=(" · ".join(f"{names[d.weekday()]} {m}" for d,m in sorted(days.items()))
                     +f" · {sum(days.values())} min en total" if days else
                     "Revisa la disponibilidad y los registros de las dos últimas semanas completas.")
-        result.append(dict(row,detail=detail))
+        if row["tag"]!=prior_tag or row["tag"] in ("before","race","return","taper"):
+            block_weeks=0
+        block_weeks+=1
+        checkpoint=block_weeks%3==0 and row["tag"] in ("base","development","specific")
+        if checkpoint:
+            detail+=" · Punto de revisión: valorar continuidad o descarga, no aumentar automáticamente."
+        principal=next((e for e in races if e["id"]==w["next_primary_event_id"]),None)
+        result.append(dict(row,detail=detail,review_checkpoint=checkpoint,block_week=block_weeks,
+                           next_primary_date=str(principal["date"]) if principal else None))
+        prior_tag=row["tag"]
     return result
