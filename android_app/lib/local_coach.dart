@@ -180,6 +180,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final setup=widget.setup;
     final canAnalyze=setup?['ready']!=false;
     final isReview=r?['mode']=='read_only_native_planning';
+    final isFollowup=r?['mode']=='training_followup';
+    final isSteps=r?['mode']=='training_step_followup';
+    final isLearning=r?['mode']=='individual_learning_review';
     final isRecovery=r?['mode']=='garmin_recovery';
     final isDaily=r?['mode']=='daily_joint_review';
     final isInterruption=r?['mode']=='training_interruption';
@@ -331,6 +334,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             OutlinedButton.icon(key:const ValueKey('local-review'),onPressed:busy?null:()=>analyze(review:true),icon:const Icon(Icons.calendar_today_outlined),label:const Text('Revisar planificación')),
             OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
             OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
+            OutlinedButton.icon(key:const ValueKey('local-followup'),onPressed:busy?null:()=>requestReport({'action':'training_followup'}),icon:const Icon(Icons.checklist),label:const Text('Seguimiento de mis sesiones')),
+            OutlinedButton.icon(key:const ValueKey('local-learning'),onPressed:busy?null:()=>requestReport({'action':'learning_status'}),icon:const Icon(Icons.timeline),label:const Text('Aprendizaje individual')),
             OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
             OutlinedButton.icon(key:const ValueKey('local-interruption'),onPressed:busy?null:()=>requestReport({'action':'interruption_status'}),icon:const Icon(Icons.pause_circle_outline),label:const Text('Pausa y vuelta al entrenamiento')),
           ])],
@@ -340,7 +345,101 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isDailyAccepted?'Adaptación guardada':isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isInterruption?'Pausa y vuelta':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='baseline_conflict'?'Referencia semanal':r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isFollowup?'Seguimiento de sesiones':isSteps?'Revisión de pasos':isLearning?'Aprendizaje individual':isDailyAccepted?'Adaptación guardada':isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isInterruption?'Pausa y vuelta':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='baseline_conflict'?'Referencia semanal':r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        if(isFollowup)...[
+          Text("Últimos 28 días cerrados · ${r['reference_sessions']} sesiones con referencia previa"),
+          Text("Realizadas y enlazadas: ${r['counts']?['marked_completed_linked']??0} · Con esfuerzo registrado: ${r['counts']?['reported_srpe_sessions']??0}"),
+          Text("Actividades sin correspondencia con la referencia: ${r['counts']?['activities_not_matched_to_reference']??0} · Días con sensaciones: ${r['subjective_days']}"),
+          const Text('Una sesión marcada como realizada no acredita el cumplimiento de los intervalos. Los cambios de calendario y las cancelaciones se distinguen de los resultados desconocidos.'),
+          if((r['invalid_references'] as int? ?? 0)>0)const Text('Hay referencias que no se han podido verificar.'),
+          if((r['rows'] as List? ?? []).isEmpty)const Text('Aún no hay sesiones cerradas con una referencia semanal previa.'),
+          for(final row in r['rows']??[])
+            Card(child:ExpansionTile(title:Text("${row['date']} · ${row['title']}"),
+              subtitle:Text({
+                'cancelled_by_review':'Cancelada mediante revisión',
+                'calendar_changed':'Calendario modificado',
+                'missing_calendar_row':'Ya no está en el calendario',
+                'duration_reference_only':'Referencia de duración; sin pasos verificables',
+                'marked_completed_linked':'Marcada realizada y enlazada',
+                'marked_completed_unlinked':'Marcada realizada sin enlace',
+                'linked_not_marked_completed':'Enlazada sin marcar realizada',
+                'outcome_unknown':'Resultado sin confirmar',
+              }[row['status']]??'Pendiente de revisión'),
+              childrenPadding:const EdgeInsets.fromLTRB(12,0,12,12),
+              children:[
+                Text("Prevista: ${row['original_minutes']} min · Referencia efectiva: ${row['effective_minutes']} min"),
+                Text("Duración declarada: ${row['reported_minutes']??'—'} min · Temporizador registrado: ${row['linked_timer_minutes']??'—'} min"),
+                Text("RPE: ${row['rpe']??'—'} / 10 · sRPE declarada: ${row['srpe_reported']??'—'}"),
+                if(row['step_review_available']==true&&row['step_ticket'] is String)
+                  OutlinedButton(onPressed:busy?null:()async{
+                    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                      title:const Text('Confirmar correspondencia de pasos'),
+                      content:const Text('Confirma solo si ejecutaste el entrenamiento indicado, cada vuelta FIT corresponde exactamente a un paso (incluido calentamiento y vuelta a la calma), y revisaste el equipo y las condiciones. Si no estás seguro, cancela. No se guardará el resultado ni se ajustará el plan.'),
+                      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmo y reviso'))]));
+                    if(mounted&&ok==true)await requestReport({'action':'review_training_steps','ticket':row['step_ticket'],'laps_reviewed':true,'device_context_reviewed':true});
+                  },child:const Text('Comparar pasos con vueltas FIT')),
+              ])),
+        ],
+        if(isSteps)...[
+          Text("${r['date']} · ${r['title']}"),
+          if(r['status']!='owner_reviewed_lap_comparison')const Text('No existe una correspondencia temporal inequívoca de vueltas y pasos, o faltan datos. No se ha estimado el cumplimiento.')
+          else ...[
+            const Text('Solo muestras interiores observadas, sin rellenar ausencias. En pulso se compara el techo, no el mínimo técnico. En pasos libres no hay objetivo numérico.'),
+            for(final item in r['steps']??[])
+              ListTile(contentPadding:EdgeInsets.zero,title:Text("Paso ${item['step']} · ${item['planned_seconds']} s"),
+                subtitle:Text(item['target']=='open'?'Esfuerzo libre':"Cobertura: ${item['coverage_pct']??'—'} % · Muestras en objetivo: ${item['observed_in_target_pct']??'—'} %")),
+          ],
+          const Text('Comparación descriptiva bajo tu revisión del contexto; no valida el sensor ni la respuesta fisiológica.'),
+          OutlinedButton(onPressed:busy?null:()=>requestReport({'action':'training_followup'}),child:const Text('Volver a seguimiento')),
+        ],
+        if(isLearning)...[
+          Text({
+            'disabled':'El aprendizaje prospectivo no está habilitado en el servidor.',
+            'consent_required':'Aún no has autorizado el estudio individual.',
+            'authorized_research_only':'Autorizado para investigación individual.',
+            'authorization_or_archive_review_required':'El consentimiento o archivo requiere revisión del administrador.',
+          }[r['status']]??'Estado no disponible.'),
+          const Text('El estudio guarda observaciones revisadas y fechadas en un archivo cifrado separado por usuario. No convierte datos antiguos en predicciones disponibles en el pasado ni decide cambios de carga o intensidad.'),
+          if(r['status']=='consent_required')
+            OutlinedButton(onPressed:busy?null:()async{
+              final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('Autorizar aprendizaje prospectivo'),
+                content:const Text('Autorizo guardar mis observaciones revisadas para evaluar un modelo individual experimental. Es independiente del consentimiento Garmin. Puedo revocarlo y retirar la clave activa. No se harán cambios automáticos del entrenamiento.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Autorizar'))]));
+              if(mounted&&ok==true)await requestReport({'action':'grant_learning','confirm':true});
+            },child:const Text('Autorizar estudio individual')),
+          if(r['status']=='authorized_research_only')...[
+            Text("Días de duración revisada: ${r['reviewed_load_days']} · Días de resultados revisados: ${r['reviewed_outcome_days']}"),
+            for(final p in r['pilot_statuses']??[])
+              ListTile(title:Text("Piloto experimental · ${p['matched_days']} días comparables"),
+                subtitle:Text("${p['closed_target_days']} de ${p['planned_days']} días cerrados · Intervalos evaluados: ${p['interval_scored']}")),
+            OutlinedButton(onPressed:busy?null:()async{
+              String minutes='';
+              final value=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+                final n=int.tryParse(minutes);
+                return AlertDialog(title:Text("Revisar ${r['review_date']}"),
+                  content:Column(mainAxisSize:MainAxisSize.min,children:[
+                    const Text('Indica los minutos totales de ciclismo de ese día solo tras revisar todos los entrenamientos y confirmar que no falta ninguno. Escribe 0 únicamente si no entrenaste.'),
+                    TextField(key:const ValueKey('learning-duration'),keyboardType:TextInputType.number,
+                      decoration:const InputDecoration(labelText:'Minutos reales'),onChanged:(v)=>update(()=>minutes=v)),
+                  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+                    FilledButton(onPressed:n!=null&&n>=0&&n<=1440?()=>Navigator.pop(ctx,n):null,child:const Text('Confirmar día'))]);
+              }));
+              if(mounted&&value!=null)await requestReport({'action':'record_learning_duration','date':r['review_date'],'minutes':value,'confirm':true});
+            },child:const Text('Registrar duración revisada de ayer')),
+          ],
+          if(r['consent_row_present']==true)
+            OutlinedButton(onPressed:busy?null:()async{
+              final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('Revocar aprendizaje individual'),
+                content:const Text('Se retira la clave activa y se bloquea el acceso al archivo. Los archivos cifrados y las copias anteriores no se eliminan automáticamente. No se borran actividades ni entrenamientos.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Revocar'))]));
+              if(mounted&&ok==true)await requestReport({'action':'revoke_learning','confirm':true});
+            },child:const Text('Revocar autorización')),
+        ],
         if(isDailyAdapt&&r['status']=='review_required')...[
           Text("Fecha: ${r['as_of']} · disponibilidad: ${r['available_minutes']??'Sin indicar'} min"),
           for(final row in r['today_sessions']??[])Text("${row['title']} · ${row['minutes']} min"),

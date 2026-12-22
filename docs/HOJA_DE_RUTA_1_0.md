@@ -103,3 +103,14 @@ entorno real, ni se recalibra un sensor ni se automatizan intervalos exigentes
 por pulso o RPE. Ver MOTOR_MODALIDADES_112_118.md. Continúa aprendizaje 119–130:
 cumplimiento efectivo de intervalos, RPE, respuesta individual y evaluación
 prospectiva temporal con límites y reversión.
+
+## Estado 0.37.0
+
+Fases 119–130 abordadas técnicamente: seguimiento prospectivo del plan y sus
+amendments, revisión de pasos FIT estrictamente delimitados, RPE separado,
+autorización independiente de captura diaria y conexión supervisada al ledger
+de evaluación individual. No se atribuye efecto causal, estancamiento ni mejora
+fisiológica; permanece pendiente un piloto real con observaciones comparables,
+incertidumbre y rendimiento fuera de muestra. No hay adaptación automática
+por modelo, ni se cambian entrenamientos desde el seguimiento. Ver
+MOTOR_APRENDIZAJE_119_130.md. Siguiente bloque: competición 131–138.

@@ -327,6 +327,24 @@ def local_coach(request):
     if request.method=="GET":
         return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
+    if isinstance(body,dict) and body.get("action") in ("training_followup","review_training_steps"):
+        from .followup import report,review_steps
+        try:
+            if body["action"]=="training_followup":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=report(request.user,timezone.localdate())
+            else:
+                result=review_steps(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión no válida o caducada. Vuelve a abrir el seguimiento."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("learning_status","grant_learning","revoke_learning","record_learning_duration"):
+        from .learning_review import change
+        import sqlite3
+        try:
+            return Response(change(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except (InputError,OSError,ValueError,sqlite3.Error):
+            return Response({"detail":"Comprueba la autorización, fecha cerrada y almacenamiento de aprendizaje."},status=400)
     if isinstance(body,dict) and body=={"action":"review_plan"}:
         return Response(planning_review(request.user,timezone.localdate()))
     if isinstance(body,dict) and body.get("action") in ("prepare_draft","preview_draft"):

@@ -2,6 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ciclismo_ia/local_coach.dart';
 void main(){
+  testWidgets('Seguimiento sin referencia no ofrece una decisión de entrenamiento',(tester)async{
+    tester.view.physicalSize=const Size(900,1300);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      return {'mode':'training_followup','status':'descriptive_only','reference_sessions':0,
+        'counts':<String,dynamic>{},'subjective_days':0,'rows':<dynamic>[]};
+    })));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-followup')));
+    await tester.tap(find.byKey(const ValueKey('local-followup')));
+    await tester.pumpAndSettle();
+    expect(calls,[{'action':'training_followup'}]);
+    expect(find.text('Seguimiento de sesiones'),findsOneWidget);
+    expect(find.text('Aún no hay sesiones cerradas con una referencia semanal previa.'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('Pausa y estado de vuelta requieren acción explícita',(tester)async{
     tester.view.physicalSize=const Size(900,1300);
     tester.view.devicePixelRatio=1;
