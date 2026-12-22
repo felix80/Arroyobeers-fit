@@ -7,13 +7,14 @@ from cycling_observed.observed import candidates
 from cycling_calibration_audit.audit import resolve
 from garmin_ingest.quality import explicit_review_windows, channel_coverage
 from garmin_ingest.store import canonical
+from cycling_physiology.archived_metrics import measure
 from .activity_series import read_series_row, encrypt, decrypt, derived
 from .archived_timing import inspect_timing
 from .archived_load import exclude_overlaps
 from .device_audit import inspect as inspect_devices
 from .models import Activity, ActivitySeries, ActivityQualityCache, DeviceCandidateIdentity, FTPRecord, HRThresholdRecord
 
-VERSION = 1
+VERSION = 2
 
 
 def evidence(body, day):
@@ -27,7 +28,15 @@ def evidence(body, day):
     config = body["metadata"]["recorded_config"]
     ftp, ftp_status = resolve(config, ("configured_ftp_w","session_threshold_power_w"))
     hr, hr_status = resolve(config, ("configured_hrmax_bpm","profile_biking_hrmax_bpm"))
-    return {"start":t["start"],"end":t["end"],"quality":"qualified" if qualified else
+    physiology=None
+    if qualified:
+        exact=t["grid_status"]=="exact" and s["timer_verified"]
+        if exact:
+            selected=[(v["start_utc_s"],v["end_utc_s"]) for v in s["timer_grid"]["intervals"]]
+        else:
+            selected=windows
+        physiology=measure(s,selected,exact_active=exact)
+    return {"physiology":physiology,"start":t["start"],"end":t["end"],"quality":"qualified" if qualified else
             "explicit_review_only" if windows else "no_safe_windows",
             "issues":t["issues"],"cached_grid_agrees":t["cached_grid_agrees"],
             "date_agrees":t["local_date_agrees"] and s["local_date"]==day.isoformat(),
@@ -44,7 +53,7 @@ def cache_binding(row):
                       row.plain_bytes,row.stored_bytes,sha256(bytes(row.payload)).hexdigest()])
 
 
-def cached_evidence(row,key,*,write_cache=False):
+def cached_evidence(row,key,*,write_cache=False,cached_only=False):
     binding=cache_binding(row)
     fingerprint=sha256(binding).hexdigest()
     subkey=derived(key,b"quality-cache-v1")
@@ -54,6 +63,8 @@ def cached_evidence(row,key,*,write_cache=False):
             return decrypt(bytes(existing.payload),subkey,binding,existing.plain_bytes),True
         except ValueError:
             pass  # Corrupt cache is disposable; source is independently authenticated.
+    if cached_only:
+        return None,False
     body=read_series_row(row,key)
     result=evidence(body,row.activity.date)
     if write_cache:

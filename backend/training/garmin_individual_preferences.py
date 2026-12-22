@@ -125,5 +125,16 @@ def capture_hook(root,key,u):
             current=active(root,key,vault.owner(u))
             if not current or not current["series"] or current["generation"]!=generation:
                 raise SeriesError("series consent revoked")
-            return capture(activity,u.pk,raw,archive_key,settings.TIME_ZONE)
+            status=capture(activity,u.pk,raw,archive_key,settings.TIME_ZONE)
+            if status=="inserted":
+                # Optional calculated cache. Failure never invalidates the archived FIT.
+                try:
+                    from .archived_quality import cached_evidence
+                    from .models import ActivitySeries
+                    row=ActivitySeries.objects.select_related("activity").get(activity_id=activity.pk,activity__user_id=u.pk)
+                    cached_evidence(row,archive_key,write_cache=True)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).warning("FIT diagnostic cache pending; retry in the audit.")
+            return status
     return store

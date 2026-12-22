@@ -594,6 +594,24 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             )),
         if(summary is Map && summary['archive_coverage'] is Map)
           Text("Series FIT archivadas (90 días cerrados): ${summary['archive_coverage']['archived']} de ${summary['archive_coverage']['recorded']} actividades. La cobertura no acredita la integridad ni la calibración."),
+        if(summary is Map && summary['observed_load'] is Map)
+          ExpansionTile(title:const Text('Carga observada en FIT'),children:[
+            if(summary['observed_load']['windows'] is Map)...[
+              Text("Series con diagnóstico: ${summary['observed_load']['readable']} de ${summary['observed_load']['archived']} (90 días cerrados)."),
+              const Text('Los escenarios usan referencias registradas. Pueden incluir ventanas interiores y dispositivos distintos. Son sumas parciales, sin equivalencia entre TSS, TRIMP y esfuerzo percibido.'),
+              for(final key in ['7','30','90'])
+                if(summary['observed_load']['windows'][key] is Map)
+                  ListTile(title:Text('Últimos $key días'),subtitle:Text(
+                    "${summary['observed_load']['windows'][key]['qualified_nonoverlapping']} actividades calificadas"
+                    "\nTrabajo observado: ${summary['observed_load']['windows'][key]['observed_work_kj']??'—'} kJ"
+                    "\nSesiones con NP observado: ${summary['observed_load']['windows'][key]['activities_with_observed_np']}"
+                    "\nTSS escenario FIT: ${summary['observed_load']['windows'][key]['tss_recorded_ftp_scenario']['sum']??'—'} (${summary['observed_load']['windows'][key]['tss_recorded_ftp_scenario']['activities']} actividades)"
+                    "\nTSS escenario FTP fechado: ${summary['observed_load']['windows'][key]['tss_dated_ftp_scenario']['sum']??'—'}"
+                    "\nTRIMP escenario FC máxima FIT: ${summary['observed_load']['windows'][key]['trimp_recorded_hrmax_scenario']['sum']??'—'}"
+                    "\nCarga por esfuerzo percibido: ${summary['observed_load']['windows'][key]['srpe_reported']['sum']??'—'}")),
+              const Text('No se calcula CTL/ATL/TSB sin calendario y carga diarios confirmados.'),
+            ]else const Text('Diagnóstico de archivo no disponible.'),
+          ]),
         for(final reason in r['reasons']??[])Padding(padding:const EdgeInsets.only(top:6),child:Text('• $reason')),
         if(r['notice']!=null&&r['replanning']!=true)Text(r['notice'].toString()),
         if(isReview&&(r['season'] as List?)?.isNotEmpty==true)

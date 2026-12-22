@@ -50,3 +50,9 @@ Un cambio de contenido, metadatos de enlace o versión invalida la caché. Los g
 de revisión nunca se convierten en carga verificada; los registros históricos sin
 archivo se contabilizan. Los datos no prueban días de descanso, comparabilidad
 fisiológica ni causa de pérdida de señal.
+
+## Estado 0.32
+
+Fases 70–75: ver MOTOR_FISIOLOGICO_70_75.md. Métricas observadas y escenarios de
+referencia, caché v2 y curvas por candidato. No se declaran validados el FTP
+histórico, la carga completa, los indicadores de fatiga ni capacidad máxima.

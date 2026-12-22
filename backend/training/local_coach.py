@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.31.0"
+VERSION="0.32.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -55,6 +55,15 @@ def scientific_report(user,today):
                  "FTP, umbrales, sensores y temporización histórica pendientes de comprobación.",
                  "Consulta Recuperación Garmin y Revisión diaria para las observaciones autorizadas.",
                  "Los borradores solo se guardan mediante aceptación explícita."])
+    if archived:
+        # Cached only. Never decode an archive or write to the database during a request.
+        from .activity_series import load_key
+        from .physiology_load import report as load_report
+        try:
+            load=load_report(user,load_key(),today,cached_only=True,days=90)
+            result["summary"]["observed_load"]=load
+        except (ValueError,OSError):
+            result["summary"]["observed_load"]={"status":"archive_key_unavailable"}
     return result
 
 
