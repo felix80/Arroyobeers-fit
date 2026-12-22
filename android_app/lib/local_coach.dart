@@ -413,7 +413,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               else
                 const Text('Se conservan los objetivos originales. Revisa los pasos FIT.'),
               for(final step in r['change']['after']['steps']??[])
-                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int)%60==0 ? '${(step['seconds'] as int)~/60} min' : '${step['seconds']} s'}${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
             ],
             const Text('Si ya has copiado el FIT al dispositivo, debes retirar el anterior y descargar el nuevo desde Calendario.'),
             CheckboxListTile(key:const ValueKey('daily-accept-confirm'),title:const Text('Confirmo guardar esta adaptación de hoy.'),
@@ -600,12 +600,20 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             DropdownButton<String>(value:template,isExpanded:true,items:[
               const DropdownMenuItem(value:'open',child:Text('Esfuerzo libre')),
               const DropdownMenuItem(value:'open/deload',child:Text('Descarga · esfuerzo libre')),
-              for(final mode in refs.keys)
+              for(final mode in ['open',...refs.keys])
                 for(final entry in (config['choices'] as Map).entries)
-                  if(['easy','deload'].contains(entry.key)||(mode=='power'&&!isAdaptive&&event==null))
-                    DropdownMenuItem(value:'$mode/${entry.key}',child:Text("${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']??'Perfil'}")),
+                  if((mode!='open'||!['easy','deload'].contains(entry.key)) &&
+                    (config['mode_choices'] is Map
+                      ? ((config['mode_choices'][mode] as List?)??[]).contains(entry.key)
+                      : mode!='open'&&(['easy','deload'].contains(entry.key)||(mode=='power'&&!isAdaptive&&event==null))))
+                    DropdownMenuItem(value:'$mode/${entry.key}',child:Text(mode=='open'?"${entry.value} · esfuerzo libre":"${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']??'Perfil'}",overflow:TextOverflow.ellipsis)),
             ],onChanged:(v)=>setState((){template=v??'open';checks['efforts_reviewed']=false;})),
-            if(!template.startsWith('open'))const Text('Confirma la referencia y el esfuerzo. Los intervalos requieren una sesión de 50 min separada de salidas largas, semana sin sesiones previas y sensaciones de 4 o 5 sin deterioro reciente relevante.'),
+            const Text('Las sesiones específicas requieren una semana compatible, disponibilidad y sensaciones revisadas. Para los intervalos se requieren 50 minutos separados de salidas largas.'),
+            if(config['library'] is List)
+              ExpansionTile(title:const Text('Biblioteca de sesiones'),children:[
+                for(final family in config['library'])
+                  ListTile(dense:true,title:Text(family['label'].toString()),subtitle:Text("${family['purpose']} ${family['limit']}\nMínimo: ${family['min_minutes']} min. ${(config['choices'] as Map).containsKey(family['id'])?'Opción para revisar':'No disponible en este contexto'}.")),
+              ]),
           ],
           if(event!=null)...[
             Text("${focuses[event['focus']]} · ${event['week_start']} — ${event['week_end']}",style:Theme.of(context).textTheme.titleMedium),
@@ -628,7 +636,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             Text("${item.value}: ${wellbeing?[item.key]??'Sin registrar'}"),
           const Text('Si tienes síntomas o necesitas revisar tu recuperación, no confirmes el borrador. Actualiza tus sensaciones desde Inicio.'),
           for(final item in checkLabels.entries)
-            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.key=='efforts_reviewed'&&!template.startsWith('open')?'Confirmo la referencia, el sensor y la intensidad elegida tras revisar los esfuerzos recientes.':item.value),
+            CheckboxListTile(key:ValueKey(item.key),contentPadding:EdgeInsets.zero,title:Text(item.key=='efforts_reviewed'&&template=='open/sprint'?'Confirmo un lugar seguro y aceleraciones controladas, no máximas, tras revisar mis esfuerzos recientes.':item.key=='efforts_reviewed'&&!template.startsWith('open')?'Confirmo la referencia, el sensor y la intensidad elegida tras revisar los esfuerzos recientes.':item.value),
               value:checks[item.key],onChanged:(v)=>setState(()=>checks[item.key]=v==true)),
           if(isAdaptive)...[
             const Divider(),
@@ -713,7 +721,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text("${row['minutes']} min · ${row['description']}"),
                 for(final step in row['steps']??[])
-                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int) ~/ 60} min${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
+                  Text("${stepLabels[step['intensity']]??'Paso libre'} · ${(step['seconds'] as int)%60==0 ? '${(step['seconds'] as int)~/60} min' : '${step['seconds']} s'}${step['target']=='heart_rate' ? " · hasta ${step['high']} ppm" : step['target']=='power' ? " · ${step['low']}–${step['high']} W" : ''}"),
               ]))),
           if(r['can_accept']==true&&reviewForAcceptance!=null)...[
             if(r['replanning']==true)

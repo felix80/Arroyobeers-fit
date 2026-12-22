@@ -82,3 +82,13 @@ puntos de revisión de bloques, dosis de intervalos revisable y aumento suave
 explícito únicamente dentro de la duración ya observada. No se confirma la
 respuesta fisiológica, ni se impone una distribución universal ni se automatiza
 la progresión. Continúa biblioteca de sesiones 100–111.
+
+## Estado 0.35.0
+
+Fases 100–111: biblioteca integrada de 12 familias y selección contextual supervisada.
+Incluye segundos exactos FIT, dosis inicial reducida y límite por dosis prevista anterior,
+filtro por sensor/experiencia, calendario y recuperación, y adaptación diaria compatible.
+Las evaluaciones son submáximas y descriptivas; sprint se implementa como aceleración
+controlada no máxima. No hay automatización de pruebas máximas, verificación fisiológica
+ni aprendizaje del cumplimiento de intervalos. Véase MOTOR_BIBLIOTECA_100_111.md.
+Siguiente bloque: modalidades 112–118, con especificidad y alternativas según equipo.

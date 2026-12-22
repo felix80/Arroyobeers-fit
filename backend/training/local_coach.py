@@ -6,10 +6,10 @@ from datetime import timedelta
 from cycling_engine import InputError
 from garmin_bridge.django_source import report_from_models
 from . import models
-from .structured import recommend, weekly_context
+from .structured import recommend, weekly_context, restrict_options
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.34.0"
+VERSION="0.35.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -193,7 +193,7 @@ def prepare_draft(user,today):
                          salt="cycling-draft-review-v1")
     options=recommend(user,snapshot,today,planning,existing,report["native_activities"])
     if live["status"]=="return_review":
-        options["choices"]={k:v for k,v in options["choices"].items() if k in ("easy","deload")}
+        restrict_options(options,{"easy","deload"})
         options["suggested"]="open"
         options["reason"]="Vuelta supervisada: sesiones suaves dentro de los límites declarados."
     return {"weekly_context":weekly_context(user,today),"structure_options":options,

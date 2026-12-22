@@ -45,7 +45,7 @@ def roadmap(today,events):
     return [cycle(start+timedelta(weeks=i),events) for i in range(6)]
 
 
-def interval_slot(rows):
+def interval_slot(rows,min_minutes=50):
     # Keep a long ride distinct when another suitable slot is available.
     dates=[date.fromisoformat(r["date"]) for r in rows]
     longest=max(rows,key=lambda r:r["minutes"])
@@ -55,7 +55,7 @@ def interval_slot(rows):
         adjacent=sum(abs((d-other).days)==1 for other in dates)
         return adjacent, row is longest and row["minutes"]>=90, d.weekday()>=5, d
     # Do not place an interval session adjacent to another long session.
-    return min((r for r in rows if r["minutes"]>=50 and not (r is longest and r["minutes"]>=90) and not any(
+    return min((r for r in rows if r["minutes"]>=min_minutes and not (r is longest and r["minutes"]>=90) and not any(
         abs((date.fromisoformat(r["date"])-d).days)==1 for d in long_dates)),key=rank,default=None)
 
 

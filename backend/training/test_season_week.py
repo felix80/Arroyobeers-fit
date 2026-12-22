@@ -31,7 +31,7 @@ class SeasonTests(SimpleTestCase):
 
     def test_beginner(self):
         snap=dict(profile=dict(has_power=True,experience="beginner"),ftp_history=[dict(date=str(self.today),watts=238)],hr_history=[])
-        self.assertEqual(set(options(snap,self.today)["choices"]),{"easy","deload"})
+        self.assertEqual(set(options(snap,self.today)["choices"]),{"easy","deload","cadence","durability","simulation","evaluation"})
 
     def test_projection(self):
         from .season_week import season_projection

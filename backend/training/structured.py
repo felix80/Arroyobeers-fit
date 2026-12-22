@@ -6,7 +6,8 @@ from datetime import date
 from .season_week import roadmap, interval_slot, easy_roles
 from cycling_planner.periodization import LONG_MINUTES, MINUTES_AFTER_LONG
 
-BLOCKS = {"tempo": (8, 76, 85), "threshold": (5, 95, 100), "vo2": (2, 105, 110)}
+from cycling_library.catalog import (CATALOG, INTERVALS, DRAFT_HARD, SPECIAL_EASY,
+    VERSION as LIBRARY_VERSION, library, eligible_modes, interval_steps, interval_range)
 
 
 def options(snapshot, today):
@@ -18,16 +19,12 @@ def options(snapshot, today):
         row = max(snapshot[key], key=lambda x:x["date"], default=None)
         if row and profile.get("has_"+channel) and date.fromisoformat(row["date"])<=today and (end-date.fromisoformat(row["date"])).days<=180:
             references[channel]={k:v for k,v in row.items() if k!="user_id"}
-    if "power" in references:
-        choices.update(tempo="Tempo", threshold="Umbral", vo2="VO₂max")
-    elif profile.get("has_power") is True and type(profile.get("ftp")) is int and 40<=profile["ftp"]<=700:
+    if "power" not in references and profile.get("has_power") is True and type(profile.get("ftp")) is int and 40<=profile["ftp"]<=700:
         references["power"]={"watts":profile["ftp"],"source":"profile","date":None}
     preference=profile.get("intensity_preference")
     mode={"power":"power","heart_rate":"hr"}.get(preference)
     reason="Esfuerzo libre según tu preferencia." if preference=="rpe" else "Sin preferencia de intensidad. Puedes elegir un sensor disponible."
     selected="open"
-    if profile.get("experience")=="beginner":
-        choices={k:v for k,v in choices.items() if k not in BLOCKS}
     if mode:
         label="potencia" if mode=="power" else "pulso"
         if mode in references:
@@ -40,7 +37,10 @@ def options(snapshot, today):
             reason=f"Falta {name} con fecha válida hasta el domingo propuesto (máximo 180 días). Se mantiene el esfuerzo libre."
     if references.get("power",{}).get("source")=="profile":
         reason+=f" FTP del perfil · {profile['ftp']} W. Confirma su vigencia para esta semana. Para intervalos se requiere un FTP histórico vigente."
-    return {"choices":choices,"references":references,"suggested":selected,"reason":reason}
+    modes=eligible_modes(profile,references)
+    choices={k:v["label"] for k,v in CATALOG.items() if any(k in kinds for kinds in modes.values())}
+    return {"choices":choices,"references":references,"suggested":selected,"reason":reason,
+            "mode_choices":modes,"library":library(),"library_version":LIBRARY_VERSION}
 
 
 def structure(snapshot, today, review, basis, rows, user=None):
@@ -50,21 +50,33 @@ def structure(snapshot, today, review, basis, rows, user=None):
     available=options(snapshot,today)
     mode,kind=config["mode"],config["kind"]
     if (not isinstance(mode,str) or not isinstance(kind,str) or kind not in available["choices"]
-            or (mode=="open" and kind not in ("easy","deload"))
-            or (mode!="open" and mode not in available["references"])):
+            or kind not in available["mode_choices"].get(mode,[])):
         raise InputError("Referencia no disponible")
     ref=available["references"].get(mode,{})
     focus=basis["focus"]
-    hard=kind in BLOCKS
-    if hard and (mode!="power" or review["action"]!="preview_draft" or focus in ("competition_review","post_event_review","taper_review")
+    hard=kind in DRAFT_HARD
+    special=kind in SPECIAL_EASY
+    restricted=hard or special
+    if restricted and (review.get("action")!="preview_draft" or focus in ("competition_review","post_event_review","taper_review")
                  or basis["budget"]["existing_minutes"] or min((snapshot.get("wellbeing") or {}).get(k) or 0 for k in ("sleep","legs","motivation","stress"))<4
                  or (user is not None and _subjective_decline(user,today))):
         raise InputError("Selecciona resistencia o descarga")
-    selected=interval_slot(rows) if hard else None
-    if hard and selected is None:
-        raise InputError("Falta una sesión de 50 minutos separada de las salidas largas")
     race=upcoming(snapshot,today)
     phase=roadmap(today,snapshot["competitions"])[0]
+    selected=None
+    if hard or kind in ("cadence","evaluation"):
+        selected=interval_slot(rows,CATALOG[kind]["min_minutes"])
+    elif kind in ("durability","simulation"):
+        candidate=max(rows,key=lambda r:r["minutes"])
+        if candidate["minutes"]>=CATALOG[kind]["min_minutes"]:selected=candidate
+        # A long session directly after another long session must remain recovery.
+        if selected and any(date.fromisoformat(selected["date"])-date.fromisoformat(r["date"])==timedelta(days=1)
+                            and r["minutes"]>=LONG_MINUTES for r in rows):selected=None
+        if kind=="simulation" and (not race or phase["tag"]!="specific"):
+            raise InputError("La simulación suave requiere una competición A o B próxima y una semana sin puesta a punto")
+    if restricted and selected is None:
+        raise InputError(f"Falta una sesión compatible de {CATALOG[kind]['min_minutes']} minutos, sin conflicto con salidas largas")
+    dose=None
     out=[]
     original=sum(r["minutes"] for r in rows)
     longest=max(rows,key=lambda r:r["minutes"])
@@ -76,9 +88,10 @@ def structure(snapshot, today, review, basis, rows, user=None):
         previous=rows[index-1] if index else None
         consecutive=previous and date.fromisoformat(row["date"])-date.fromisoformat(previous["date"])==timedelta(days=1)
         after_load=bool(consecutive and row is not selected and
-                        (previous is selected or previous["minutes"]>=LONG_MINUTES))
+                        (hard and previous is selected or previous["minutes"]>=LONG_MINUTES))
         recovery=recovery or after_load
         if kind=="deload":minutes=max(20,minutes*3//4)
+        if row is selected and kind=="evaluation":minutes=40
         if recovery and minutes>MINUTES_AFTER_LONG:
             minutes=MINUTES_AFTER_LONG
             capped=True
@@ -93,39 +106,32 @@ def structure(snapshot, today, review, basis, rows, user=None):
             if ceiling<=30:raise InputError("Umbral no utilizable")
             item["steps"][1].update(target="heart_rate",low=30,high=ceiling)
             item["description"]+=" Mantén el pulso por debajo del primer umbral."
-        if row is selected:
-            duration,lo,hi=BLOCKS[kind]
-            watts=ref["watts"]
-            warm,main,cool=item["steps"]
-            steps=[warm]
-            # Same total minutes. Fragment the work in foundation and for MTB.
-            repeats=2
-            if focus=="aerobic_foundation_review" or (race and race["discipline"]=="mtb"):
-                repeats=4
-                duration//=2
+        if row is selected and hard:
+            watts=ref.get("watts")
             evidence=interval_evidence(user,today,kind,watts) if user else None
-            full=bool(evidence and evidence["total_seconds"]>=repeats*duration*60
-                      and evidence["longest_seconds"]>=duration*60)
-            if not full:repeats//=2
-            if evidence:
-                duration=min(duration,evidence["longest_seconds"]//60)
-                if duration<1:raise InputError("Duración comparable insuficiente")
-                repeats=min(repeats,evidence["total_seconds"]//(duration*60))
-            pause=4 if repeats<=2 else 2
-            for _ in range(repeats):
-                steps.extend([dict(main,seconds=duration*60,intensity="interval",low=round(watts*lo/100),high=round(watts*hi/100)),
-                              dict(cool,seconds=pause*60,intensity="recovery")])
-            remainder=minutes-20-repeats*(duration+pause)
-            if remainder<0:raise InputError("Los intervalos no caben en la sesión")
-            if remainder:steps.append(dict(main,seconds=remainder*60))
-            steps.append(cool)
-            item.update(title=available["choices"][kind],steps=steps,
-                        description=f"{repeats} bloque(s) de {duration} min con {pause} min suaves tras cada uno. Revisa la intensidad antes de aceptar. No persigas los vatios si te encuentras mal.")
+            steps,dose=interval_steps(item,kind,watts,
+                fragmented=focus=="aerobic_foundation_review" or bool(race and race["discipline"]=="mtb"),
+                evidence=evidence)
+            item.update(title=CATALOG[kind]["title"],steps=steps,
+                description=f"{dose['repeats']} bloque(s) de {dose['work_seconds']} s con {dose['rest_seconds']} s suaves tras cada uno. "
+                            +CATALOG[kind]["purpose"]+" "+CATALOG[kind]["limit"]+" No persigas el objetivo si aumenta el esfuerzo o aparecen molestias.")
             item["description"]+=(" No supera la dosis de intervalos de una plantilla anterior enlazada y valorada. No mide el cumplimiento real de intensidad." if evidence else " Plantilla inicial reducida; no se ha verificado una dosis anterior comparable.")
+        elif row is selected and special:
+            item["title"]=CATALOG[kind]["title"]
+            item["description"]=CATALOG[kind]["purpose"]+" "+CATALOG[kind]["limit"]
+            if kind=="cadence":
+                item["description"]+=" Durante el tramo central, alterna brevemente tu cadencia cómoda con otra algo más rápida y vuelve al ritmo natural, sin aumentar la resistencia."
+            if kind=="durability":
+                item["description"]+=" Mantén el mismo esfuerzo cómodo en el tramo central; revisa después las condiciones del registro."
+            if kind=="simulation":
+                item["description"]+=f" Objetivo {race['discipline']} · {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m. Usa un recorrido conocido, sin perseguir tiempos."
+            if kind=="evaluation":
+                item["steps"][1].update(low=round(ref["watts"]*.55),high=round(ref["watts"]*.60))
+                item["description"]+=" Registra el contexto del dispositivo y las condiciones; compara únicamente sesiones equivalentes."
         if row is not selected and not recovery:
             easy_roles(item,row is longest,easy_index,snapshot["profile"],race,phase["tag"]=="specific")
             easy_index+=1
-        if race and row is longest and not recovery and race["date"]>=row["date"]:
+        if race and row is longest and not recovery and row is not selected and race["date"]>=row["date"]:
             if phase["tag"]=="specific" and (race.get("distance_km") or 0)>=100:
                 item["description"]+=" Ensaya la alimentación prevista para la prueba."
             item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
@@ -134,6 +140,7 @@ def structure(snapshot, today, review, basis, rows, user=None):
     reason=("Descarga seleccionada. Se reduce cada sesión un 25 % con redondeo hacia abajo y mínimo de 20 min." if kind=="deload" else
             "Recuperación por competición reciente." if focus=="post_event_review" else
             "Una sesión de intervalos y el resto de intensidad suave." if hard else
+            f"Una sesión de {CATALOG[kind]['label']} dentro del tiempo disponible y el resto de resistencia suave." if special else
             "Resistencia suave. Se reserva recuperación después de cualquier salida prevista de al menos 90 min si entrenas al día siguiente.")
     if capped:
         reason+=" Se limita la recuperación a 45 min por sesión y no se redistribuye el tiempo restante."
@@ -150,7 +157,8 @@ def structure(snapshot, today, review, basis, rows, user=None):
         if unused>0:
             reason+=f" Quedan {unused} min sin asignar. El límite es un máximo, no una cuota."
     basis.update(week_focus=phase["label"],target_mode="rpe_open" if mode=="open" else mode,template=kind,original_minutes=original,explanation=reason,
-                 planned_minutes=total)
+                 planned_minutes=total,library_version=LIBRARY_VERSION,
+                 selected_family=kind,interval_dose=dose)
     return out
 
 
@@ -191,8 +199,8 @@ def interval_evidence(user,today,kind,watts=None):
     from .models import Workout
     from .workout_fit import validate_steps
     from rest_framework.exceptions import ValidationError
-    title={"tempo":"Tempo","threshold":"Umbral","vo2":"VO₂max"}.get(kind)
-    if not title:return None
+    if kind not in INTERVALS:return None
+    title=CATALOG[kind]["title"]
     last=Workout.objects.filter(user=user,title=title,date__gte=today-timedelta(days=28),
                                 date__lt=today).select_related("linked_activity").order_by("-date","-pk").first()
     if not last or not last.completed or not last.linked_activity_id or not last.rpe or not 1<=last.rpe<=7:
@@ -204,12 +212,12 @@ def interval_evidence(user,today,kind,watts=None):
     try:steps=validate_steps(last.steps,last.minutes,allow_empty=False)
     except ValidationError:return None
     intervals=[s for s in steps if s["intensity"]=="interval"]
-    if not intervals or any(s["target"]!="power" or s["seconds"]<60 for s in intervals):
-        return None
-    if watts is not None:
-        _,lo,hi=BLOCKS[kind]
-        if any(s["low"]!=round(watts*lo/100) or s["high"]!=round(watts*hi/100) for s in intervals):
-            return None
+    target="open" if kind=="sprint" else "power"
+    minimum=1 if kind in ("anaerobic","sprint") else 60
+    if not intervals or any(s["target"]!=target or s["seconds"]<minimum for s in intervals):return None
+    if watts is not None or kind=="sprint":
+        _,lo,hi=interval_range(kind,watts)
+        if any(s["low"]!=lo or s["high"]!=hi for s in intervals):return None
     return {"total_seconds":sum(s["seconds"] for s in intervals),
             "longest_seconds":max(s["seconds"] for s in intervals)}
 
@@ -266,10 +274,22 @@ def recommend(user, snapshot, today, planning, existing, observations):
           max(planning["availability"]["daily_minutes"].values(),default=0)>=50 and
           focus in ("development_review","specificity_review")):
         preferred="vo2" if race["discipline"]=="mtb_other" else "threshold"
-        for kind in ([preferred,"tempo"] if focus=="specificity_review" else ["tempo"]):
+        for kind in ([preferred,"sweet_spot","tempo"] if focus=="specificity_review" else ["tempo","sweet_spot"]):
             if kind in result["choices"] and progression(user,today,kind,result["references"]["power"]["watts"]):
                 result.update(suggested="power/"+kind,reason=f"Propuesta de {result['choices'][kind]} por la fase de temporada y una sesión similar completada y valorada. Requiere revisión y 50 minutos disponibles.")
                 break
+    if focus in ("competition_review","post_event_review","taper_review") or existing or min(scores)<4 or _subjective_decline(user,today):
+        restrict_options(result,{"easy","deload"})
+    elif not near or result["roadmap"][0]["tag"]!="specific":
+        restrict_options(result,set(CATALOG)-{"simulation"})
     if result["references"].get("power",{}).get("source")=="profile" and "FTP del perfil" not in result["reason"]:
         result["reason"]+=" Confirma la vigencia del FTP del perfil antes de usar potencia."
+    return result
+
+def restrict_options(result,allowed):
+    result["choices"]={k:v for k,v in result["choices"].items() if k in allowed}
+    result["mode_choices"]={m:[k for k in kinds if k in allowed] for m,kinds in result["mode_choices"].items()}
+    if "/" in result["suggested"]:
+        mode,kind=result["suggested"].split("/")
+        if kind not in result["mode_choices"].get(mode,[]):result["suggested"]="open"
     return result

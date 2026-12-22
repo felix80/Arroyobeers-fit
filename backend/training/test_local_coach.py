@@ -38,7 +38,7 @@ class LocalCoachTests(TestCase):
             self.assertEqual(self.post(body).status_code,400)
     def test_setup(self):
         r=self.client.get("/api/local-coach/").json()
-        self.assertEqual(r["engine"],"0.34.0");self.assertFalse(r["plan_creation_enabled"])
+        self.assertEqual(r["engine"],"0.35.0");self.assertFalse(r["plan_creation_enabled"])
     def test_unauthenticated(self):
         client=APIClient();self.assertIn(client.post("/api/local-coach/",{},format="json").status_code,(401,403))
     def test_conflicting_context_blocks(self):
@@ -243,6 +243,45 @@ class LocalCoachTests(TestCase):
         accept=dict(action="accept_scientific_draft",offer=data["acceptance_offer"],review=body,confirm=True)
         self.assertEqual(self.post(accept).status_code,200)
         self.assertEqual(Workout.objects.first().steps[0]["low"],107)
+
+    def test_new_library_and_daily_contract(self):
+        from .daily_acceptance import _check_session
+        from .workout_fit import validate_steps
+        from .models import Wellbeing
+        self.profile.has_power=True
+        self.profile.experience="advanced"
+        FTPRecord.objects.create(user=self.user,date=self.today,watts=238)
+        _,body=self.draft_fixture()
+        Activity.objects.filter(user=self.user).update(minutes=65)
+        check=self.post({"action":"prepare_draft"}).json()
+        self.assertEqual(len(check["structure_options"]["library"]),12)
+        self.assertIn("sprint",check["structure_options"]["mode_choices"]["open"])
+        body["ticket"]=check["ticket"]
+        for mode,kind,title,role in (
+            ("open","sprint","Aceleraciones controladas","hard"),
+            ("power","anaerobic","Intervalos cortos sobre FTP","hard"),
+            ("power","sweet_spot","Sweet spot","hard"),
+            ("power","evaluation","Evaluación submáxima","endurance"),
+            ("open","cadence","Técnica de cadencia","endurance")):
+            body["structure"]=dict(mode=mode,kind=kind,confirmed=True)
+            data=self.post(body).json()
+            self.assertTrue(data["can_accept"],data)
+            special=[r for r in data["sessions"] if r["title"]==title]
+            self.assertEqual(len(special),1)
+            row=special[0]
+            validate_steps(row["steps"],row["minutes"],allow_empty=False)
+            _check_session(dict(row,id="1"),role)
+            if kind=="sprint":
+                self.assertEqual([s["seconds"] for s in row["steps"] if s["intensity"]=="interval"],[8,8])
+                self.assertTrue(all(s["target"]=="open" for s in row["steps"]))
+            if kind=="evaluation":self.assertEqual(row["steps"][1]["seconds"],1200)
+        Wellbeing.objects.filter(user=self.user).update(sleep=3)
+        check=self.post({"action":"prepare_draft"}).json()
+        self.assertEqual(set(check["structure_options"]["choices"]),{"easy","deload"})
+        body["ticket"]=check["ticket"]
+        body["structure"]=dict(mode="open",kind="sprint",confirmed=True)
+        self.assertEqual(self.post(body).status_code,400)
+        self.assertFalse(Workout.objects.exists())
 
     def test_context_and_structured_fit(self):
         from unittest.mock import patch

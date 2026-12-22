@@ -40,7 +40,8 @@ def plan_from_weekly(decision,uid,*,plan_id,revision,weekly_cap_minutes,approved
     rows=[]
     for i,r in enumerate(arr(candidate.get("sessions"),"sessions")):
         d=iso_date(r.get("date"),"date")
-        k="recovery" if r.get("title")=="Recuperación suave" else "endurance" if r.get("title")=="Resistencia aeróbica suave" else "hard"
+        from cycling_library import workout_kinds
+        k=workout_kinds().get(r.get("title"),"hard")
         rows.append({"id":f"{ident(plan_id)}-{i+1}","date":str(d),"minutes":whole(r.get("minutes"),"minutes",1,1440),"kind":k,"workout_fingerprint":hash_obj(r)})
     return {"owner_id":uid,"id":plan_id,"revision":whole(revision,"revision",1,2**31-1),
         "week_start":decision["target_week"]["start"],"weekly_cap_minutes":whole(weekly_cap_minutes,"weekly cap"),

@@ -9,7 +9,7 @@ from django.utils.crypto import constant_time_compare
 from cycling_engine import InputError
 from cycling_adaptive import replan_native
 from cycling_adaptive.adaptive import closed_week,digest
-from .structured import options, weekly_context
+from .structured import options, weekly_context, restrict_options
 from .weekly_review import draft_basis
 from .local_coach import (VERSION,StaleDraftReview,planning_inputs,review_checklist,
                           apply_review,_review_fingerprint,BLOCKER_LABELS)
@@ -162,7 +162,7 @@ def prepare_adaptation(user,today):
                   "fingerprint":_review_fingerprint(snapshot,planning,context,existing),"interruption_revision":live["revision"]},ADAPT_SALT)
     result=review_checklist(planning,context,report,existing,today)
     choices=options(snapshot,today)
-    choices["choices"]={k:v for k,v in choices["choices"].items() if k in ("easy","deload")}
+    restrict_options(choices,{"easy","deload"})
     result.update(weekly_context=weekly_context(user,today),structure_options=choices,mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
                   previous_sessions=previous.content["sessions"],observed_activities=_observed(snapshot,today))
     return result

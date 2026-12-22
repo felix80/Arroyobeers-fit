@@ -15,7 +15,8 @@ from .adaptive_coach import _archive_digest
 from .local_coach import StaleDraftReview
 from .garmin_wellness import current_recovery_report
 SALT="cycling-daily-review-v1"
-KINDS={"Resistencia aeróbica suave":"endurance","Recuperación suave":"recovery","Tempo":"hard","Umbral":"hard","VO₂max":"hard"}
+from cycling_library import workout_kinds
+KINDS=workout_kinds()
 FLAGS=("calendar_reviewed","other_load_reviewed","subjective_reviewed","performance_reviewed",
        "event_reviewed","missed_reviewed","unlinked_reviewed","equipment_reviewed","symptoms_none")
 WORKOUT_FIELDS=("id","date","minutes","title","description","steps")

@@ -37,7 +37,8 @@ def _check_session(row,kind):
     try:steps=validate_steps(row["steps"],row["minutes"],allow_empty=False)
     except ValidationError:raise InputError("Invalid open steps") from None
     if kind=="hard":
-        if not any(s["intensity"]=="interval" for s in steps) or any(s["target"]!="power" for s in steps):
+        target="open" if row["title"]=="Aceleraciones controladas" else "power"
+        if not any(s["intensity"]=="interval" for s in steps) or any(s["target"]!=target for s in steps):
             raise InputError("Invalid interval session")
         return
     if [s["intensity"] for s in steps]!=["warmup","active" if kind=="endurance" else "recovery","cooldown"]:raise InputError("Unexpected easy steps")
@@ -97,7 +98,8 @@ def _change(state,today,review,native):
         p=native["proposal"]
         if p["session_id"]!=before["id"] or p["workout_fingerprint"]!=planrow["workout_fingerprint"] or p["kind"]!=planrow["kind"] or not 20<=p["minutes_cap"]<before["minutes"]:raise InputError("Unexpected reduction")
         rebuilt=session(today,p["minutes_cap"],p["kind"],{"mode":"rpe_open","ftp_w":None})
-        rebuilt["description"]=before["description"]
+        rebuilt["description"]=before["description"] if before["title"]==rebuilt["title"] else (
+            "Sesión específica sustituida por rodaje suave; no es una evaluación comparable.")
         rebuilt["steps"]=[dict(old,seconds=new["seconds"]) for old,new in zip(before["steps"],rebuilt["steps"])]
         after={"id":before["id"],**rebuilt}
         _check_session(after,planrow["kind"])
