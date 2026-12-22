@@ -147,12 +147,18 @@ def _observed(snapshot,today):
 
 
 def prepare_adaptation(user,today):
+    from .interruption import state as interruption_state,PAUSE_NOTICE
+    live=interruption_state(user,today)
+    if live["status"]=="paused":
+        return {"mode":"supervised_draft_preview","status":"blocked","reasons":[PAUSE_NOTICE],
+                "sessions":[],"plan_creation_enabled":False,"automatic_save":False}
+
     previous=_previous(user,today)
     if previous is None:
         return {"mode":"adaptive_checklist","status":"blocked","reasons":["No hay una referencia de la última semana cerrada registrada antes de su comienzo. No se reconstruye retrospectivamente."],"sessions":[]}
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     ticket=_token({"uid":user.pk,"date":today.isoformat(),"archive":previous.pk,"archive_digest":previous.content_digest,
-                  "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},ADAPT_SALT)
+                  "fingerprint":_review_fingerprint(snapshot,planning,context,existing),"interruption_revision":live["revision"]},ADAPT_SALT)
     result=review_checklist(planning,context,report,existing,today)
     result.update(weekly_context=weekly_context(user,today),structure_options=options(snapshot,today),mode="adaptive_checklist",ticket=ticket,previous_week=previous.week_start.isoformat(),
                   previous_sessions=previous.content["sessions"],observed_activities=_observed(snapshot,today))
@@ -168,6 +174,9 @@ def preview_adaptation(user,today,body):
     previous=_previous(user,today)
     if previous is None or ticket.get("archive")!=previous.pk or ticket.get("archive_digest")!=previous.content_digest:
         raise StaleDraftReview("Referencia modificada")
+    from .interruption import state as interruption_state
+    if ticket.get("interruption_revision")!=interruption_state(user,today)["revision"]:
+        raise StaleDraftReview("Ha cambiado la pausa o la vuelta al entrenamiento")
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     if not constant_time_compare(ticket.get("fingerprint",""),_review_fingerprint(snapshot,planning,context,existing)):
         raise StaleDraftReview("Datos modificados")

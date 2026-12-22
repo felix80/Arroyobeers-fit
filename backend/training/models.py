@@ -298,3 +298,24 @@ class ActivityQualityCache(models.Model):
     fingerprint = models.CharField(max_length=64, editable=False)
     payload = models.BinaryField(editable=False)
     plain_bytes = models.PositiveIntegerField(editable=False)
+
+
+class TrainingInterruption(models.Model):
+    """Athlete-declared planning pause and supervised return; no diagnosis stored."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    began_on = models.DateField()
+    return_on = models.DateField(null=True, blank=True)
+    reviewed_on = models.DateField(null=True, blank=True)
+    weekly_cap_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(2400)])
+    session_cap_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(1440)])
+    revision = models.PositiveIntegerField(default=1, editable=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user"], condition=models.Q(reviewed_on__isnull=True), name="one_open_training_interruption"),
+            models.CheckConstraint(condition=models.Q(return_on__isnull=True, reviewed_on__isnull=True, weekly_cap_minutes__isnull=True, session_cap_minutes__isnull=True) |
+                (models.Q(return_on__isnull=False, return_on__gte=models.F("began_on"), weekly_cap_minutes__gte=1, weekly_cap_minutes__lte=2400,
+                          session_cap_minutes__isnull=False, weekly_cap_minutes__isnull=False, session_cap_minutes__gte=1, session_cap_minutes__lte=1440) & models.Q(session_cap_minutes__lte=models.F("weekly_cap_minutes")) &
+                 (models.Q(reviewed_on__isnull=True) | models.Q(reviewed_on__gte=models.F("return_on")))),
+                name="training_interruption_order_and_caps"),
+        ]

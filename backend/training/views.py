@@ -385,9 +385,18 @@ def local_coach(request):
             return Response({"detail":"Confirmación diaria no válida."},status=400)
     if isinstance(body,dict) and body.get("action")=="daily_joint_review":
         from .daily_review import daily_review
-        if set(body)!={"action"}:
+        if set(body) not in ({"action"},{"action","comparable_device_context_reviewed"}) or type(body.get("comparable_device_context_reviewed",False)) is not bool:
             return Response({"detail":"Solicitud no válida."},status=400)
-        return Response(daily_review(request.user,timezone.localdate()),headers={"Cache-Control":"no-store"})
+        try:
+            return Response(daily_review(request.user,timezone.localdate(),comparable_device_context_reviewed=body.get("comparable_device_context_reviewed",False)),headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión no válida."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("interruption_status","pause_training","start_return","finish_return"):
+        from .interruption import change
+        try:
+            return Response(change(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisa el estado, los límites y las confirmaciones de vuelta."},status=400,headers={"Cache-Control":"no-store"})
     if isinstance(body,dict) and body.get("action") in ("recovery_status","grant_recovery","revoke_recovery"):
         from django.conf import settings
         if settings.GARMIN_INDIVIDUAL_ENABLED:

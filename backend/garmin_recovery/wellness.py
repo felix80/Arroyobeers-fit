@@ -123,12 +123,14 @@ def review_trends(report,*,comparable_device_context_reviewed=False):
         for d in ds:
             row=report["days"][d].get(stream,{})
             if row.get("status")=="observed":
-                x=row.get("metrics",{}).get(key)
+                m=row.get("metrics",{})
+                if stream=="sleep" and m.get("provider_window_confirmed") is not True:continue
+                x=m.get(key)
                 if x is not None:result.append(x)
         return result
     h1=values(days[-7:],"hrv","overnight_hrv_ms");h0=values(days[:-7],"hrv","overnight_hrv_ms")
     sleep=values(days[-7:],"sleep","sleep_seconds");rhr=values(days[-7:],"daily","resting_hr_bpm")
-    ok=comparable_device_context_reviewed and len(h1)>=5 and len(h0)>=14
+    ok=comparable_device_context_reviewed and len(h1)>=5 and len(h0)>=14 and bool(values(days[-1:],"hrv","overnight_hrv_ms"))
     return {"status":"descriptive_trend" if ok else "context_or_coverage_missing",
       "hrv_recent_sample_count":len(h1),"hrv_baseline_sample_count":len(h0),
       "recent_hrv_median_ms":round(median(h1),3) if ok else None,"prior_hrv_median_ms":round(median(h0),3) if ok else None,

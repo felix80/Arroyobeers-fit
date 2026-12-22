@@ -167,6 +167,10 @@ def _minimal(report,today):
                 out["days"][day][name]={"status":"observed","metrics":{key:val}}
                 if name=="sleep":
                     out["days"][day][name]["metrics"]["provider_window_confirmed"]=metrics.get("provider_window_confirmed")
+                if name=="hrv":
+                    indicator=metrics.get("provider_status")
+                    if isinstance(indicator,str) and indicator.lower() in ("balanced","unbalanced","low","poor","none","unknown"):
+                        out["days"][day][name]["metrics"]["provider_status"]=indicator.lower()
     return out
 
 
@@ -201,7 +205,14 @@ def recovery_status(user,today):
             values[k]=r["metrics"].get(k) if r.get("status")=="observed" else None
             if values[k] is not None:counts[s]+=1
         if day in days[-7:]:recent.append({"date":day,**values})
+    sleep_windows={"confirmed":0,"not_reported":0,"unconfirmed":0}
+    for day in days:
+        value=report["days"][day].get("sleep",{})
+        if value.get("status")=="observed":
+            flag=value["metrics"].get("provider_window_confirmed")
+            sleep_windows["confirmed" if flag is True else "unconfirmed" if flag is False else "not_reported"]+=1
     out=_basic("observations" if row.as_of==today else "stale_observations",True)
+    out["sleep_window_coverage"]=sleep_windows
     out.update(as_of=str(row.as_of),start=days[0],end=days[-1],coverage=counts,recent=recent,
                sources={k:v["status"] for k,v in report["sources"].items()},
                descriptive={k:trends[k] for k in ("sleep_observed_nights","sleep_mean_hours","resting_hr_observed_days","resting_hr_mean_bpm",

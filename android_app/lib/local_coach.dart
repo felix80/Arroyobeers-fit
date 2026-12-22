@@ -59,6 +59,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
   bool baselineConfirmed=false;
   bool acceptanceConfirmed=false;
   bool recoveryConsent=false;
+  bool deviceContextReviewed=false;
   Map<String,dynamic>? reviewForAcceptance;
   final outcomes=<String,String>{};
   final links=<String,Set<String>>{};
@@ -103,6 +104,45 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     ));
     if(mounted&&result!=null)setState(()=>links[session]=result);
   }
+  Future<void> _changeInterruption(String action, Map value) async {
+    bool confirmed=false;
+    String weekly='',session='';
+    final starting=action=='start_return', finishing=action=='finish_return';
+    final body=await showDialog<Map<String,dynamic>>(context:context,builder:(ctx)=>StatefulBuilder(
+      builder:(ctx,refresh){
+        final w=int.tryParse(weekly),m=int.tryParse(session);
+        final allowed=confirmed && (!starting||(w!=null&&m!=null&&w>=1&&w<=2400&&m>=1&&m<=1440&&m<=w));
+        return AlertDialog(
+          title:Text(starting?'Iniciar vuelta supervisada':finishing?'Cerrar revisión de vuelta':'Pausar el entrenador'),
+          content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(starting?'Declara los límites que has revisado para tu vuelta. El entrenador solo ofrecerá sesiones suaves dentro de ellos. Si la pausa fue por salud, sigue las indicaciones profesionales cuando correspondan.':
+              finishing?'Confirma que has revisado tu respuesta a la vuelta, las condiciones y las restricciones pendientes. No supone autorización médica.':
+              'Se bloquearán los nuevos borradores del entrenador. Las sesiones ya guardadas no se cambian. Puedes revisarlas en Calendario.'),
+            if(starting)...[
+              TextField(key:const ValueKey('return-week-cap'),keyboardType:TextInputType.number,
+                decoration:const InputDecoration(labelText:'Tope semanal (min)'),onChanged:(v)=>refresh(()=>weekly=v)),
+              TextField(key:const ValueKey('return-session-cap'),keyboardType:TextInputType.number,
+                decoration:const InputDecoration(labelText:'Tope por sesión (min)'),onChanged:(v)=>refresh(()=>session=v)),
+            ],
+            CheckboxListTile(key:const ValueKey('interruption-confirm'),contentPadding:EdgeInsets.zero,value:confirmed,
+              title:Text(starting?'He revisado las condiciones y restricciones y confirmo estos límites.':
+                finishing?'He revisado mi respuesta y las condiciones; no quedan restricciones pendientes para volver a revisar el plan.':'Confirmo la pausa de planificación.'),
+              onChanged:(v)=>refresh(()=>confirmed=v==true)),
+          ])),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+            FilledButton(onPressed:!allowed?null:()=>Navigator.pop(ctx,<String,dynamic>{
+              'action':action,'revision':value['revision'],'confirm':true,
+              if(starting)...{'weekly_cap_minutes':w,'session_cap_minutes':m,'conditions_reviewed':true},
+              if(finishing)...{'response_reviewed':true,'conditions_reviewed':true},
+            }),child:const Text('Confirmar'))],
+        );
+      }));
+    if(mounted&&body!=null)await requestReport(body);
+  }
+  String _recoveryValue(dynamic v,String key){
+    if(v is! num)return 'Sin dato';
+    return key=='sleep'?'${(v/3600).toStringAsFixed(1)} h':key=='hrv'?'${v.toStringAsFixed(1)} ms':'${v.toStringAsFixed(1)} ppm';
+  }
   Future<void> analyze({bool review=false}) => requestReport(review?{'action':'review_plan'}:{});
   Future<void> requestReport(Map<String,dynamic> body) async {
     final accepting=body['action']=='accept_scientific_draft'||body['action']=='accept_daily';
@@ -110,7 +150,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     setState((){
       busy=true;error=null;
       if(accepting)return;
-      report=null;acceptanceConfirmed=false;recoveryConsent=false;
+      report=null;acceptanceConfirmed=false;recoveryConsent=false;deviceContextReviewed=false;
       reviewForAcceptance=previewing?Map<String,dynamic>.from(body):null;
       confirmedDates.clear();
       baselineConfirmed=false;outcomes.clear();links.clear();decision='unknown';reducedCap=null;
@@ -142,6 +182,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
     final isReview=r?['mode']=='read_only_native_planning';
     final isRecovery=r?['mode']=='garmin_recovery';
     final isDaily=r?['mode']=='daily_joint_review';
+    final isInterruption=r?['mode']=='training_interruption';
     final isDailyAdapt=r?['mode']=='daily_adaptation';
     final isDailyPreview=r?['mode']=='daily_adaptation_preview';
     final isDailyAccepted=r?['mode']=='accepted_daily_adaptation';
@@ -291,6 +332,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             OutlinedButton.icon(key:const ValueKey('local-baseline'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_baseline'}),icon:const Icon(Icons.archive_outlined),label:const Text('Conservar referencia semanal')),
             OutlinedButton.icon(key:const ValueKey('local-adapt'),onPressed:busy||!canAnalyze?null:()=>requestReport({'action':'prepare_adaptation'}),icon:const Icon(Icons.compare_arrows),label:const Text('Revisar y adaptar semana anterior')),
             OutlinedButton.icon(key:const ValueKey('local-joint-review'),onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisión diaria: carga y recuperación')),
+            OutlinedButton.icon(key:const ValueKey('local-interruption'),onPressed:busy?null:()=>requestReport({'action':'interruption_status'}),icon:const Icon(Icons.pause_circle_outline),label:const Text('Pausa y vuelta al entrenamiento')),
           ])],
         )),
       ],
@@ -298,7 +340,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(r!=null)...[
         const SizedBox(height:12),
-        Text(isDailyAccepted?'Adaptación guardada':isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='baseline_conflict'?'Referencia semanal':r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
+        Text(isDailyAccepted?'Adaptación guardada':isDailyAdapt||isDailyPreview?'Adaptación diaria':isDaily?'Revisión diaria':isInterruption?'Pausa y vuelta':isRecovery?'Recuperación Garmin':isAccepted?'Entrenamientos aceptados':isBaseline?'Referencia semanal':isAdaptive?'Revisión adaptativa':isChecklist?'Confirmación del historial':isPreview?(r['status']=='baseline_conflict'?'Referencia semanal':r['status']=='draft_for_human_review'?'Borrador semanal para revisión':'Borrador bloqueado'):isReview?'Revisión de planificación':r['status']=='analysis_only'?'Datos registrados':'Datos pendientes de revisión',style:Theme.of(context).textTheme.titleLarge),
         if(isDailyAdapt&&r['status']=='review_required')...[
           Text("Fecha: ${r['as_of']} · disponibilidad: ${r['available_minutes']??'Sin indicar'} min"),
           for(final row in r['today_sessions']??[])Text("${row['title']} · ${row['minutes']} min"),
@@ -337,6 +379,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             DropdownMenuItem(value:'garmin',child:Text('Garmin: pendiente de validación')),
             DropdownMenuItem(value:'manual',child:Text('Revisión manual sin usar recuperación Garmin')),
           ],onChanged:(v)=>setState(()=>recoveryMode=v??'garmin')),
+          if(r['subjective_history_decline_count'] is num && r['subjective_history_decline_count']>=2)
+            const Text('Las respuestas de varias sensaciones han descendido respecto a tu periodo anterior. Revisa la carga y las condiciones antes de elegir.'),
           const Text('La revisión manual permite acortar sesiones suaves o sustituir intervalos por recuperación. Revisa los pasos antes de guardar.'),
           for(final entry in dailyCheckLabels.entries)
             CheckboxListTile(key:ValueKey("daily-${entry.key}"),title:Text(entry.value),value:dailyChecks[entry.key],
@@ -384,6 +428,24 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           if(widget.onSaved!=null&&DateTime.tryParse(r['as_of']?.toString()??'')!=null)
             FilledButton(onPressed:busy?null:()=>widget.onSaved!(DateTime.parse(r['as_of'])),child:const Text('Ver en Calendario')),
         ],
+        if(isInterruption&&r['interruption'] is Map)...[
+          Text(r['notice']?.toString()??''),
+          if(r['status']=='paused')
+            Text("Pausa desde ${r['interruption']['began_on']}"),
+          if(r['status']=='return_review')...[
+            Text("Vuelta desde ${r['interruption']['return_on']}"),
+            Text("Límites: ${r['interruption']['weekly_cap_minutes']} min/semana · ${r['interruption']['session_cap_minutes']} min/sesión"),
+            const Text('Los intervalos quedan bloqueados. Revisa las sesiones guardadas en Calendario.'),
+            if(r['interruption']['recorded_return_activity']!=true)
+              const Text('Para cerrar la revisión debe constar una actividad de vuelta en una fecha cerrada.'),
+          ],
+          if(r['status']!='paused')
+            OutlinedButton(key:const ValueKey('pause-training'),onPressed:busy?null:()=>_changeInterruption('pause_training',r['interruption']),child:const Text('Pausar planificación')),
+          if(r['status']=='paused')
+            FilledButton(key:const ValueKey('start-return'),onPressed:busy?null:()=>_changeInterruption('start_return',r['interruption']),child:const Text('Revisar inicio de vuelta')),
+          if(r['status']=='return_review')
+            FilledButton(key:const ValueKey('finish-return'),onPressed:busy||r['interruption']['recorded_return_activity']!=true?null:()=>_changeInterruption('finish_return',r['interruption']),child:const Text('Revisar fin de vuelta')),
+        ],
         if(isDaily)...[
           Text("Fecha: ${r['as_of']}"),
           const Text('Revisión necesaria. Esta consulta no cambia tu entrenamiento.'),
@@ -400,8 +462,33 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             const Text('Cobertura Garmin: últimas 7 / 21 fechas anteriores'),
             for(final item in {'sleep':'Sueño','hrv':'VFC nocturna','daily':'FC en reposo'}.entries)
               Text("${item.value}: ${r['recovery']?['coverage']?[item.key]?['recent']??0}/7 · ${r['recovery']?['coverage']?[item.key]?['baseline']??0}/21"),
-            const Text('Pendiente de validar esquema y comparabilidad del dispositivo.'),
+            if(r['recovery']?['coverage']?['sleep']?['observed_without_confirmed_window'] is num &&
+               r['recovery']['coverage']['sleep']['observed_without_confirmed_window']>0)
+              Text("Sueño: ${r['recovery']['coverage']['sleep']['observed_without_confirmed_window']} fechas sin ventana confirmada, fuera de la comparación."),
+            if(r['recovery']?['context_owner_reviewed']!=true)...[
+              CheckboxListTile(key:const ValueKey('device-context-reviewed'),value:deviceContextReviewed,
+                title:const Text('He revisado que el dispositivo y contexto de medida sean comparables.'),
+                onChanged:(v)=>setState(()=>deviceContextReviewed=v==true)),
+              OutlinedButton(key:const ValueKey('compare-recovery'),onPressed:busy||!deviceContextReviewed?null:()=>requestReport({'action':'daily_joint_review','comparable_device_context_reviewed':true}),child:const Text('Comparar con mis 21 días anteriores')),
+            ]else...[
+              for(final item in {'sleep':'Sueño','hrv':'VFC nocturna','daily':'FC en reposo'}.entries)
+                if(r['recovery']?['metrics']?[item.key]?['recent_median']!=null)
+                  ListTile(dense:true,title:Text(item.value),subtitle:Text(
+                    "Mediana reciente: ${_recoveryValue(r['recovery']['metrics'][item.key]['recent_median'],item.key)} · anterior: ${_recoveryValue(r['recovery']['metrics'][item.key]['prior_median'],item.key)}")),
+            ],
+            const Text('Comparación descriptiva, sin validación clínica ni puntuación de recuperación.'),
           ],
+          if(r['subjective_history'] is Map)
+            ExpansionTile(title:const Text('Tendencia de sensaciones · 7 / 21 días'),children:[
+              for(final item in wellbeingLabels.entries)
+                ListTile(dense:true,title:Text(item.value),
+                  subtitle:Text("Mediana reciente: ${r['subjective_history'][item.key]?['metrics']?['recent_median']??'Sin comparación'} · anterior: ${r['subjective_history'][item.key]?['metrics']?['prior_median']??'Sin comparación'}\nCobertura: ${r['subjective_history'][item.key]?['coverage']?['recent']??0}/7 · ${r['subjective_history'][item.key]?['coverage']?['baseline']??0}/21")),
+              const Text('Escala personal ordinal de 1 a 5, sin puntuación conjunta.'),
+            ]),
+          if(r['review_indicators']?['status']=='observations_require_review')
+            const Text('Hay cambios observados o sensaciones bajas que conviene revisar. No constituyen un diagnóstico de fatiga.'),
+          if(r['interruption']?['status']=='paused'||r['interruption']?['status']=='return_review')
+            const Text('Tienes una pausa o vuelta supervisada activa.'),
           const Text('Entrenamientos previstos para hoy:'),
           if((r['today_sessions'] as List? ?? []).isEmpty)const Text('Sin sesiones registradas en el calendario.'),
           for(final row in r['today_sessions']??[])
@@ -424,6 +511,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               ListTile(contentPadding:EdgeInsets.zero,title:Text(item.value),
                 subtitle:Text(sourceLabels[recoverySources[item.key]]??'No disponible'),
                 trailing:Text("${recoveryCoverage[item.key]} / 28 días")),
+            if(r['sleep_window_coverage'] is Map)
+              Text("Sueño: ${r['sleep_window_coverage']['confirmed']} ventanas confirmadas; ${r['sleep_window_coverage']['not_reported']} sin confirmación comunicada."),
             const Text('Últimas siete fechas de la copia:'),
             for(final day in recoveryRecent)
               Card(child:ListTile(
@@ -432,6 +521,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               )),
             const Text('VFC nocturna del proveedor, no RMSSD calculado de forma independiente. No hay comparación entre dispositivos ni una puntuación de recuperación validada.'),
           ],
+          OutlinedButton(onPressed:busy?null:()=>requestReport({'action':'daily_joint_review'}),child:const Text('Revisar carga y sensaciones')),
           if(r['consented']==true)
             OutlinedButton(key:const ValueKey('recovery-revoke'),onPressed:()async{
               final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -461,6 +551,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
           FilledButton(key:const ValueKey('baseline-submit'),onPressed:baselineConfirmed?()=>requestReport({'action':'confirm_baseline','ticket':r['ticket'],'confirm':true}):null,child:const Text('Conservar referencia')),
         ],
         if(isChecklist)...[
+          if(r['interruption']?['status']=='return_review')
+            Text("Vuelta supervisada · límite semanal ${r['interruption']['weekly_cap_minutes']} min · límite por sesión ${r['interruption']['session_cap_minutes']} min."),
           const Text('Marca cada fecha solo si todos sus entrenamientos están registrados o si realmente no entrenaste. Si faltan actividades, sincroniza o corrige el historial antes de continuar. La revisión caduca a los 15 minutos.'),
           if(days.isNotEmpty)...[
             Text("Fechas revisadas · ${confirmedDates.length} de ${days.length}"),

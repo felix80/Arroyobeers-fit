@@ -47,8 +47,16 @@ def _validated_rows(rows,week,structured=False):
 
 def offer_draft(user,today,review,out,native_rows,existing):
     """Expose exactly the validated soft timed steps and an expiring offer."""
+    from .interruption import state as interruption_state,weekly_guard
+    live=interruption_state(user,today)
     week=_week(today)
     structured="structure" in review
+    if live["status"]=="paused" or (live["status"]=="return_review" and structured and
+            (not isinstance(review["structure"],dict) or review["structure"].get("kind") not in ("easy","deload"))):
+        reason=weekly_guard(user,today,review,[],existing,current=live)
+        out.update(status="blocked",can_accept=False,plan_creation_enabled=False,sessions=[],draft_minutes=0)
+        out["reasons"].append(reason)
+        return out
     if structured:
         from .structured import structure
         from garmin_bridge.django_source import snapshot_from_models
@@ -56,6 +64,11 @@ def offer_draft(user,today,review,out,native_rows,existing):
         native_rows=structure(snapshot_from_models(models,user.pk,today),today,review,out["basis"],native_rows,user=user)
         out["draft_minutes"]=sum(r["minutes"] for r in native_rows)
     rows=_validated_rows(native_rows,week,structured)
+    reason=weekly_guard(user,today,review,rows,existing,current=live)
+    if reason:
+        out.update(status="blocked",can_accept=False,plan_creation_enabled=False,sessions=[],draft_minutes=0)
+        out["reasons"].append(reason)
+        return out
     out["sessions"]=rows
     out["can_accept"]=False
     if len(existing)+len(rows)>100 or any(r["completed"] or r["actual_minutes"] is not None or not 1<=r["minutes"]<=1440 for r in existing):
@@ -71,7 +84,7 @@ def offer_draft(user,today,review,out,native_rows,existing):
             return out
         out["replanning"]=True
     payload={"uid":user.pk,"date":today.isoformat(),"week":week.isoformat(),
-             "prior":baseline.pk if baseline else None,
+             "prior":baseline.pk if baseline else None,"interruption_revision":live["revision"],
              "review_digest":_digest(review),"draft_digest":_digest(rows)}
     out.update(can_accept=True,plan_creation_enabled=True,acceptance_offer=signing.dumps(payload,salt=SALT),
                notice="Borrador de pasos libres. Puedes aceptarlo explícitamente para añadirlo al calendario y conservar su referencia semanal; no se guarda automáticamente.",
@@ -119,6 +132,9 @@ def accept_scientific_draft(user,today,body):
                 if existing_baseline.content.get("accepted_offer_digest")==acceptance_digest and constant_time_compare(
                     existing_baseline.content_digest,_archive_digest(user.pk,week,existing_baseline.captured_on,existing_baseline.content)):
                     return _receipt(existing_baseline,already=True)
+            from .interruption import state as interruption_state
+            if signed.get("interruption_revision")!=interruption_state(user,today)["revision"]:
+                raise StaleDraftReview("Ha cambiado la pausa o la vuelta al entrenamiento")
             if signed.get("prior")!=(existing_baseline.pk if existing_baseline else None):
                 raise StaleDraftReview("Ha cambiado la referencia de la semana")
             if timezone.localdate()!=today:raise StaleDraftReview("Ha cambiado la fecha")

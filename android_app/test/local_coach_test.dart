@@ -2,6 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ciclismo_ia/local_coach.dart';
 void main(){
+  testWidgets('Pausa y estado de vuelta requieren acción explícita',(tester)async{
+    tester.view.physicalSize=const Size(900,1300);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:LocalCoachPage(demo:false,request:(body)async{
+      calls.add(body);
+      final paused=body['action']=='pause_training';
+      return {'mode':'training_interruption','status':paused?'paused':'normal',
+        'notice':'Estado de planificación','interruption':{'status':paused?'paused':'normal','revision':paused?'1:1':'none','began_on':'2026-12-22'}};
+    })));
+    await tester.tap(find.byKey(const ValueKey('coach-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('local-interruption')));
+    await tester.tap(find.byKey(const ValueKey('local-interruption')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('pause-training')));
+    await tester.tap(find.byKey(const ValueKey('pause-training')));
+    await tester.pumpAndSettle();
+    expect(calls.length,1);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Confirmar')).onPressed,isNull);
+    await tester.tap(find.byKey(const ValueKey('interruption-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton,'Confirmar'));
+    await tester.pumpAndSettle();
+    expect(calls.last,{'action':'pause_training','revision':'none','confirm':true});
+    expect(find.byKey(const ValueKey('start-return')),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('El entrenador científico analiza sin guardar planes',(tester)async{
     tester.view.physicalSize=const Size(900,1000);
     tester.view.devicePixelRatio=1;

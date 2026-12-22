@@ -52,6 +52,13 @@ class ScientificAcceptanceTests(TestCase):
             self.assertEqual(messages[1].get_value("num_valid_steps"),len(w.steps))
             self.assertEqual(sum(m.get_value("duration_time") for m in messages[2:]),w.minutes*60)
             self.assertTrue(all(m.get_value("target_type")=="open" for m in messages[2:]))
+    def test_pause_invalidates_outstanding_offer(self):
+        _,body=self.offer()
+        result=self.post({"action":"pause_training","revision":"none","confirm":True})
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(self.post(body).status_code,409)
+        self.assertFalse(Workout.objects.exists())
+
     def test_retry_does_not_duplicate_or_recreate(self):
         preview,body=self.offer();self.assertEqual(self.post(body).status_code,200)
         count=Workout.objects.count()

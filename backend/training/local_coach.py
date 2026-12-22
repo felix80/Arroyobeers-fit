@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.32.1"
+VERSION="0.33.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -180,11 +180,23 @@ def _review_days(report,today):
 
 def prepare_draft(user,today):
     from django.core import signing
+    from .interruption import state as interruption_state,PAUSE_NOTICE
+    live=interruption_state(user,today)
+    if live["status"]=="paused":
+        return {"mode":"supervised_draft_preview","status":"blocked","reasons":[PAUSE_NOTICE],"sessions":[],
+                "plan_creation_enabled":False,"prescription_enabled":False,"automatic_save":False}
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     ticket=signing.dumps({"uid":user.pk,"date":today.isoformat(),
-                          "fingerprint":_review_fingerprint(snapshot,planning,context,existing)},
+                          "fingerprint":_review_fingerprint(snapshot,planning,context,existing),
+                          "interruption_revision":live["revision"]},
                          salt="cycling-draft-review-v1")
-    return {"weekly_context":weekly_context(user,today),"structure_options":recommend(user,snapshot,today,planning,existing,report["native_activities"]),**review_checklist(planning,context,report,existing,today),"ticket":ticket}
+    options=recommend(user,snapshot,today,planning,existing,report["native_activities"])
+    if live["status"]=="return_review":
+        options["choices"]={k:v for k,v in options["choices"].items() if k in ("easy","deload")}
+        options["suggested"]="open"
+        options["reason"]="Vuelta supervisada: sesiones suaves dentro de los límites declarados."
+    return {"weekly_context":weekly_context(user,today),"structure_options":options,
+            **review_checklist(planning,context,report,existing,today),"ticket":ticket,"interruption":live}
 
 
 def review_checklist(planning,context,report,existing,today):
@@ -215,6 +227,9 @@ def preview_draft(user,today,body):
         raise StaleDraftReview("Revisión caducada o no válida") from None
     if signed.get("uid")!=user.pk or signed.get("date")!=today.isoformat():
         raise StaleDraftReview("Revisión no válida")
+    from .interruption import state as interruption_state
+    if signed.get("interruption_revision")!=interruption_state(user,today)["revision"]:
+        raise StaleDraftReview("Ha cambiado la pausa o la vuelta al entrenamiento")
     snapshot,planning,context,report,existing=planning_inputs(user,today)
     if not constant_time_compare(signed.get("fingerprint",""),_review_fingerprint(snapshot,planning,context,existing)):
         raise StaleDraftReview("Datos modificados")

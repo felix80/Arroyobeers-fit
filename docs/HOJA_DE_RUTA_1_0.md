@@ -65,3 +65,11 @@ calibración, revisión de desacoplamiento y durabilidad y visualización de cur
 por candidato. No hay estimaciones individuales confirmadas ni cambios de
 referencia automática. Pendientes las pruebas individuales y la validación
 prospectiva. Las fases 80–87 continúan con recuperación.
+
+## Estado 0.33.0
+
+Fases 80–87: ver MOTOR_RECUPERACION_80_87.md. Comparaciones descriptivas de
+sueño, VFC, FC de reposo y sensaciones, prudencia ante cambios, pausa explícita
+y vuelta supervisada de planificación. Pendientes validación fisiológica,
+contexto y respuesta prospectiva; no existe diagnóstico, puntuación de
+recuperación o autorización médica automatizada. Sigue planificación 88–99.

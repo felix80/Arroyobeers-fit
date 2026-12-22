@@ -21,6 +21,8 @@ def audit_recovery(adapter, user_id, as_of, *, consented=False):
         src = raw["sources"][name]
         observed = [d for d in days if minimal["days"][d].get(name, {}).get("status") == "observed"]
         statuses = Counter(minimal["days"][d].get(name, {}).get("status", "source_unavailable") for d in days)
+        if name=="sleep":
+            observed=[d for d in observed if minimal["days"][d][name]["metrics"].get("provider_window_confirmed") is True]
         row = {"source_status": src["status"], "parsed_observed_days": src.get("observed_days", 0),
                "retained_usable_days": len(observed), "statuses": dict(statuses),
                "recent_7_usable_days": sum(d in days[-7:] for d in observed),
@@ -35,7 +37,8 @@ def audit_recovery(adapter, user_id, as_of, *, consented=False):
             row["provider_window_confirmation_counts"] = dict(confirmations)
         sources[name] = row
     for d in days:
-        available = [name for name in STREAMS if minimal["days"][d].get(name, {}).get("status") == "observed"]
+        available = [name for name in STREAMS if minimal["days"][d].get(name, {}).get("status") == "observed"
+                     and (name!="sleep" or minimal["days"][d][name]["metrics"].get("provider_window_confirmed") is True)]
         jointly["all_three" if len(available)==3 else "partial" if available else "none"] += 1
     # Exercise exactly the storage codec with a disposable key and dummy binding.
     # No production key, consent anchor, database row or file is created.

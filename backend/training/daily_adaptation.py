@@ -41,6 +41,10 @@ def archive_daily_plan(user,week,existing,created,acceptance_digest):
 
 
 def _state(user,today):
+    from .interruption import state as interruption_state
+    pause=interruption_state(user,today)
+    if pause["status"]!="normal":
+        return None,"Pausa o vuelta supervisada activa. Revisa las sesiones existentes en Calendario; no se modifican automáticamente."
     start=today-timedelta(days=today.weekday())
     baseline=models.ScientificPlanBaseline.objects.filter(superseded_at__isnull=True,user=user,week_start=start).first()
     if baseline is None or baseline.content.get("source")!="scientific_draft" or not baseline.content.get("daily_plan"):
@@ -77,7 +81,7 @@ def _state(user,today):
     started=bool(report["quality"]["excluded_open_day_sessions"] or any(
         r["date"]==today and (r["completed"] or r["actual_minutes"] is not None or r["linked_activity_id"] is not None or r["rpe"] is not None or r["feedback"]) for r in calendar))
     recovery=current_recovery_report(user,today)
-    fp=salted_hmac(SALT,json.dumps([baseline.content_digest,chain,snapshot,calendar,recovery],cls=DjangoJSONEncoder,sort_keys=True,separators=(",",":")),algorithm="sha256").hexdigest()
+    fp=salted_hmac(SALT,json.dumps([baseline.content_digest,chain,snapshot,calendar,recovery,pause["revision"]],cls=DjangoJSONEncoder,sort_keys=True,separators=(",",":")),algorithm="sha256").hexdigest()
     return dict(plan=plan,calendar=calendar,baseline=baseline,snapshot=snapshot,activities=activities,days=days,
                 events=events,available=available,weekly=weekly,wb=wb,started=started,recovery=recovery,fingerprint=fp),None
 
@@ -88,7 +92,8 @@ def prepare_daily(user,today):
     if state is None:return {**out,"reasons":[reason]}
     past=[r for r in state["calendar"] if r["date"]<today]
     today_rows=[r for r in state["calendar"] if r["date"]==today]
-    return {**out,"status":"review_required","ticket":signing.dumps({"uid":user.pk,"date":str(today),"fp":state["fingerprint"]},salt=SALT),
+    from .wellbeing import history_declines
+    return {**out,"status":"review_required","subjective_history_decline_count":len(history_declines(user,today)),"ticket":signing.dumps({"uid":user.pk,"date":str(today),"fp":state["fingerprint"]},salt=SALT),
             "days":state["days"],"wellbeing":state["wb"],"available_minutes":state["available"],"weekly_minutes":state["weekly"],
             "started":state["started"],"recovery_available":state["recovery"] is not None,
             "today_sessions":[{"id":str(r["id"]),"title":r["title"],"minutes":r["minutes"]} for r in today_rows],

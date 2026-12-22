@@ -158,14 +158,17 @@ def weekly_context(user, today):
     state = recovery_status(user,today)
     notes = []
     if state["status"]=="observations":
-        for key,label,scale in [("sleep_seconds","Sueño (h)",3600),("overnight_hrv_ms","VFC nocturna (ms)",1)]:
-            recent = state["recent"]
-            last = recent[-1].get(key)
-            earlier = [r[key] for r in recent[:-1] if r.get(key) is not None]
-            if last is not None and len(earlier)>=4:
-                notes.append(f"{label} · {recent[-1]['date']} · {last/scale:.1f} · mediana de {len(earlier)} noches anteriores {median(earlier)/scale:.1f}")
+        for key,label,scale in [("sleep_seconds","Sueño (h)",3600),("overnight_hrv_ms","VFC nocturna (ms)",1),("resting_hr_bpm","FC en reposo (ppm)",1)]:
+            recent=state.get("recent",[])
+            last=recent[-1].get(key) if recent else None
+            if last is not None:
+                notes.append(f"{label} · {recent[-1]['date']} · {last/scale:.1f} (observado por Garmin)")
         if notes:
-            notes.append("Revisa tus sensaciones antes de elegir. Estos datos no autorizan un aumento de intensidad.")
+            notes.append("Compara fechas y contexto en Revisión diaria. Estos valores no autorizan un aumento de intensidad.")
+    from .wellbeing import history_declines
+    declines=history_declines(user,today)
+    if len(declines)>=2:
+        notes.append("Dos o más sensaciones han bajado al menos un punto respecto a su mediana anterior. Revisa recuperación y carga; no es una medición de fatiga.")
     history = Workout.objects.filter(user=user,date__gte=today-timedelta(days=28),date__lt=today,
         completed=True,linked_activity__user=user,rpe__isnull=False)
     ratings = list(history.values_list("rpe",flat=True))
@@ -188,6 +191,11 @@ def progression(user, today, kind):
         return False
     return last.rpe<=7 and any(isinstance(s,dict) and s.get("intensity")=="interval" and
                                s.get("target")=="power" for s in last.steps)
+
+
+def _subjective_decline(user,today):
+    from .wellbeing import history_declines
+    return len(history_declines(user,today))>=2
 
 
 def recommend(user, snapshot, today, planning, existing, observations):
@@ -227,6 +235,8 @@ def recommend(user, snapshot, today, planning, existing, observations):
         result["reason"]="Resistencia suave por proximidad de competición. Revisa el volumen y la recuperación."
     elif scores.count(3)>=2:
         result.update(suggested=mode+"/deload",reason="Dos o más sensaciones en el punto medio. Se propone reducir minutos como precaución.")
+    elif _subjective_decline(user,today):
+        result.update(suggested=mode+"/deload",reason="Descarga orientativa: han descendido dos o más medianas de sensaciones. Revisa las condiciones y el volumen antes de elegir.")
     elif (mode=="power" and min(scores)>=4 and not existing and race and
           max(planning["availability"]["daily_minutes"].values(),default=0)>=50 and
           focus in ("development_review","specificity_review")):
