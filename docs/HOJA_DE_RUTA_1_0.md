@@ -56,3 +56,12 @@ fisiológica ni causa de pérdida de señal.
 Fases 70–75: ver MOTOR_FISIOLOGICO_70_75.md. Métricas observadas y escenarios de
 referencia, caché v2 y curvas por candidato. No se declaran validados el FTP
 histórico, la carga completa, los indicadores de fatiga ni capacidad máxima.
+
+## Estado 0.32.1
+
+Fases 76–79: ver MOTOR_FISIOLOGICO_76_79.md. Ajuste CP/W′ experimental
+condicionado a pruebas revisadas, referencias fechadas diferenciadas de
+calibración, revisión de desacoplamiento y durabilidad y visualización de curvas
+por candidato. No hay estimaciones individuales confirmadas ni cambios de
+referencia automática. Pendientes las pruebas individuales y la validación
+prospectiva. Las fases 80–87 continúan con recuperación.

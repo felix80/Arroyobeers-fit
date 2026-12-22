@@ -1,5 +1,39 @@
 import 'package:flutter/material.dart';
 
+List<Widget> _performanceEvidence(Map load) {
+  final review=load['performance_review'];
+  final refs=review['references'];
+  final ftp=refs is Map?refs['ftp']:null;
+  final hr=refs is Map?refs['hr_thresholds']:null;
+  final windows=load['windows'];
+  final recent=windows is Map?windows['90']:null;
+  final groups=recent is Map?recent['power_curves_by_metadata_candidate']:null;
+  String state(dynamic ref) => ref is Map && ref['status']=='declared_recent'
+    ? 'Declarada y reciente' : ref is Map && ref['status']=='declared_stale'
+    ? 'Declarada, requiere actualizar fecha o referencia' : 'Sin referencia fechada';
+  return [
+    const Divider(),
+    ListTile(title:const Text('Referencias de rendimiento'),subtitle:Text(
+      'FTP: ${state(ftp)}${ftp is Map && ftp["watts"]!=null?" · ${ftp['watts']} W · ${ftp['date']}":""}'
+      '\nUmbrales de pulso: ${state(hr)}${hr is Map && hr["vt1_bpm"]!=null?" · ${hr['vt1_bpm']}/${hr['vt2_bpm']} ppm · ${hr['date']}":""}')),
+    const Text('Las referencias declaradas no prueban una calibración por dispositivo. CP y W′ necesitan pruebas comparables revisadas. No se estiman a partir de máximos casuales.'),
+    if(groups is List && groups.isNotEmpty)
+      ExpansionTile(title:const Text('Curvas de potencia observada · 90 días'),children:[
+        for(final g in groups)
+          if(g is Map && g['peaks'] is Map)
+            ListTile(title:Text('${g["discipline"]=="indoor"?"Rodillo":g["discipline"]=="mtb_other"?"MTB / otra":g["discipline"]=="road"?"Carretera":g["discipline"]} · ${g["candidate"]}'),
+              subtitle:Text([
+                '${g["activities"]} actividades con candidato de dispositivo',
+                for(final t in ['5','15','30','60','180','300','600','1200','1800','3600'])
+                  if(g['peaks'][t] is Map)
+                    '${int.parse(t)<60?"$t s":"${int.parse(t)~/60} min"}: ${g["peaks"][t]["best_observed_w"]} W (${g["peaks"][t]["activities"]} sesiones)',
+              ].join('\n'))),
+        const Text('Son los mejores esfuerzos observados en ventanas continuas. Los metadatos de dispositivo no certifican el origen de cada muestra.'),
+      ]),
+    const Text('Desacoplamiento y durabilidad: requieren revisar condiciones, sensores y ventanas comparables.'),
+  ];
+}
+
 class LocalCoachPage extends StatefulWidget {
   final Future<Map<String,dynamic>> Function(Map<String,dynamic>) request;
   final bool demo;
@@ -610,6 +644,9 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
                     "\nTRIMP escenario FC máxima FIT: ${summary['observed_load']['windows'][key]['trimp_recorded_hrmax_scenario']['sum']??'—'}"
                     "\nCarga por esfuerzo percibido: ${summary['observed_load']['windows'][key]['srpe_reported']['sum']??'—'}")),
               const Text('No se calcula CTL/ATL/TSB sin calendario y carga diarios confirmados.'),
+              if(summary['observed_load']['performance_review'] is Map)
+                ..._performanceEvidence(summary['observed_load']),
+
             ]else const Text('Diagnóstico de archivo no disponible.'),
           ]),
         for(final reason in r['reasons']??[])Padding(padding:const EdgeInsets.only(top:6),child:Text('• $reason')),

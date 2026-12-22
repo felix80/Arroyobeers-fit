@@ -9,7 +9,7 @@ from . import models
 from .structured import recommend, weekly_context
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.32.0"
+VERSION="0.32.1"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}

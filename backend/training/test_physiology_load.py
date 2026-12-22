@@ -60,6 +60,10 @@ class PhysiologyLoadTests(TestCase):
         self.assertIsNone(w["ctl_atl_tsb"])
         self.assertFalse(after["historical_calibration_confirmed"])
         self.assertEqual(len(w["power_curves_by_metadata_candidate"]),1)
+        review=after["performance_review"]
+        self.assertEqual(review["references"]["ftp"]["watts"],250)
+        self.assertEqual(review["critical_power"]["cp_w"],None)
+        self.assertFalse(review["automatic_reference_update"])
         with patch("training.archived_quality.read_series_row",side_effect=AssertionError("no raw decoding")):
             cached=report(self.user,self.key,AS_OF,cached_only=True,days=90)
         self.assertEqual(cached["cache_hits"],1)

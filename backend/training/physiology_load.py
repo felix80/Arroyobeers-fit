@@ -7,6 +7,7 @@ from .archived_quality import cached_evidence
 from .archived_load import exclude_overlaps
 from .models import Activity, ActivitySeries, FTPRecord, Workout
 from .device_audit import alias
+from .physiology_review import reference_status
 from cycling_physiology.archived_metrics import power_scenario, hr_scenario, session_rpe
 
 
@@ -102,6 +103,12 @@ def report(user,key,as_of,*,write_cache=False,cached_only=False,days=365):
             "cache_hits":counts["cache_hits"],"computed":counts["computed"],
             "not_cached":counts["not_cached"],"failed":counts["failed"],
             "windows":windows,
+            "performance_review":{"references":reference_status(user,as_of),
+                "critical_power":{"status":"reviewed_protocol_required","cp_w":None,"w_prime_j":None},
+                "observed_peaks_are_not_maximal_tests":True,
+                "drift":{"status":"reviewed_steady_window_required"},
+                "durability":{"status":"reviewed_comparable_efforts_required"},
+                "automatic_reference_update":False},
             "scope_note":"Exact active grid or strictly interior qualified windows. Pauses and gaps never bridged.",
             "recorded_and_dated_reference_scenarios_only":True,
             "historical_calibration_confirmed":False,"sample_source_confirmed":False,
