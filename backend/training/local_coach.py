@@ -10,7 +10,7 @@ from . import models
 from .structured import recommend, weekly_context, restrict_options
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.37.0"
+VERSION="0.38.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -197,8 +197,17 @@ def prepare_draft(user,today):
         restrict_options(options,{"easy","deload"})
         options["suggested"]="open"
         options["reason"]="Vuelta supervisada: sesiones suaves dentro de los límites declarados."
+    from .competition_preparation import reviewed_event_hints,route_cues
+    from .structured import upcoming
+    checklist=review_checklist(planning,context,report,existing,today)
+    reviewed_event_hints(user,checklist.get("event_context"))
+    near=upcoming(snapshot,today)
+    if near:
+        c=models.Competition.objects.filter(user=user,pk=near["id"]).only("route_profile").first()
+        if c and c.route_profile:
+            options["modality_context"]["route_cues"]=route_cues(c.route_profile)
     return {"weekly_context":weekly_context(user,today),"structure_options":options,
-            **review_checklist(planning,context,report,existing,today),"ticket":ticket,"interruption":live}
+            **checklist,"ticket":ticket,"interruption":live}
 
 
 def review_checklist(planning,context,report,existing,today):

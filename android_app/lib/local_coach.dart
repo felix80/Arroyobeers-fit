@@ -710,6 +710,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
             const Text('Las sesiones específicas requieren una semana compatible, disponibilidad y sensaciones revisadas. Para los intervalos se requieren 50 minutos separados de salidas largas.'),
             if(config['modality_context'] is Map)...[
               Text("Modalidad de referencia · ${config['modality_context']['label']}"),
+              for(final cue in config['modality_context']['route_cues']??[])Text(cue.toString()),
               if(config['modality_context']['training_venues'] is Map)
                 Text((config['modality_context']['training_venues'] as Map).isEmpty?'Entorno de los días sin indicar. Puedes definirlo en Configurar usuario.':
                   'Entorno declarado · ${(config['modality_context']['training_venues'] as Map).entries.map((e)=>"${['Lu','Ma','Mi','Ju','Vi','Sá','Do'][int.parse(e.key.toString())]} ${e.value=='indoor'?'rodillo':'exterior'}").join(' · ')}'),
@@ -727,7 +728,7 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               Text("Punto de partida orientativo: ${event['cap_hint']['suggested_total_cap_minutes']} min (referencia de ${event['cap_hint']['observed_reference_minutes']} min registrados). No es un límite fisiológico; ajusta tras revisar tus circunstancias."),
             for(final race in races)
               TextField(key:ValueKey("race-${race['id']}"),keyboardType:TextInputType.number,
-                decoration:InputDecoration(labelText:"Carrera ${race['date']} · ${race['discipline']} · ${race['priority']}",helperText:'Duración estimada en minutos (1–1440)'),
+                decoration:InputDecoration(labelText:"Carrera ${race['date']} · ${race['discipline']} · ${race['priority']}",helperText:race['scenario_minutes_hint']!=null?"Escenario guardado: ${race['scenario_minutes_hint']} min. Confirma la duración.":'Duración estimada en minutos (1–1440)'),
                 onChanged:(v)=>setState((){raceMinutes[race['id']]=int.tryParse(v)??0;eventConfirmed=false;})),
             TextField(key:const ValueKey('event-cap'),keyboardType:TextInputType.number,
               decoration:const InputDecoration(labelText:'Límite total semanal (min)',helperText:'Entre 1 y 10080 minutos'),

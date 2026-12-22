@@ -36,6 +36,8 @@ const guideSections=<GuideSection>[
   ]),
   GuideSection('Competiciones y calendario',Icons.flag_outlined,[
     'Desde Mi cuenta → Mis competiciones o Inicio → Objetivos y planificación → Mis objetivos, añade el nombre, fecha, modalidad, distancia, desnivel y prioridad A (principal), B (secundaria) o C (preparación).',
+    'Toca una competición guardada para abrir Preparación de competición. Adjunta un GPX de hasta 2 MB (un track) y revisa distancia horizontal, desnivel bruto, perfil y cobertura de pendientes. Solo se conserva el perfil derivado, no el archivo ni coordenadas; el desnivel no está corregido y los datos ausentes no se rellenan. Puedes retirar el perfil.',
+    'Antes de la prueba guarda un escenario: elige distancia declarada o GPX, velocidad media supuesta y paradas; con pendientes disponibles puedes indicar hipótesis separadas por terreno. No es una predicción. Los minutos se muestran como referencia en la revisión semanal; debes confirmarlos. Las anotaciones de avituallamiento son tu inventario, no pautas de consumo. Tras la fecha de la prueba, selecciona una actividad propia y confirma su correspondencia para comparar el temporizador y la distancia. No se verifica el recorrido ni el tiempo oficial.',
     'Calendario muestra el calendario mensual y la lista de sesiones del mes visible. Usa las flechas para cambiar de mes. Cada sesión se puede editar, borrar o descargar como FIT.',
     'Inicio calcula la cuenta atrás de la siguiente competición y de la principal. Los avisos de descanso o duración comparan el plan con los límites de tu perfil. No son un diagnóstico ni una predicción de rendimiento.',
   ]),

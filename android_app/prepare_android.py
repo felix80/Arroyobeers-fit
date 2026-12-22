@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
     private var saveBytes: ByteArray? = null
     private val saveRequest = 4817
     private val photoRequest = 4818
+    private val gpxRequest = 4819
     private var photoResult: MethodChannel.Result? = null
 
     private val sessionAlias = "arroyobeers.session.v1"
@@ -116,7 +117,8 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arroyobeers/external").setMethodCallHandler { call, result ->
             when (call.method) {
-                "pickAvatar" -> {
+                "pickAvatar", "pickGpx" -> {
+                    val isGpx = call.method == "pickGpx"
                     if (photoResult != null) {
                         result.error("PHOTO_BUSY", "El selector ya está abierto.", null)
                     } else {
@@ -124,10 +126,10 @@ class MainActivity : FlutterActivity() {
                         try {
                             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "image/*"
-                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
+                                type = if (isGpx) "*/*" else "image/*"
+                                if (!isGpx) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
                             }
-                            startActivityForResult(intent, photoRequest)
+                            startActivityForResult(intent, if (isGpx) gpxRequest else photoRequest)
                         } catch (e: Exception) {
                             photoResult = null
                             result.error("PHOTO_FAILED", "No se pudo abrir el selector.", null)
@@ -164,7 +166,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == photoRequest) {
+        if (requestCode == photoRequest || requestCode == gpxRequest) {
+            val isGpx = requestCode == gpxRequest
             val result = photoResult
             photoResult = null
             if (result == null) return
@@ -182,7 +185,7 @@ class MainActivity : FlutterActivity() {
                         while (true) {
                             val n = stream.read(buffer)
                             if (n < 0) break
-                            require(out.size() + n <= 4 * 1024 * 1024)
+                            require(out.size() + n <= (if (isGpx) 2_000_000 else 4 * 1024 * 1024))
                             out.write(buffer, 0, n)
                         }
                         out.toByteArray()
@@ -190,7 +193,7 @@ class MainActivity : FlutterActivity() {
                     require(bytes.isNotEmpty())
                     runOnUiThread { result.success(bytes) }
                 } catch (e: Exception) {
-                    runOnUiThread { result.error("PHOTO_FAILED", "Usa una foto de hasta 4 MB.", null) }
+                    runOnUiThread { result.error("FILE_FAILED", if (isGpx) "Usa un GPX de hasta 2 MB." else "Usa una foto de hasta 4 MB.", null) }
                 }
             }.start()
             return

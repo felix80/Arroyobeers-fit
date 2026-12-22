@@ -1,4 +1,5 @@
 import 'challenges.dart';
+import 'competition_preparation.dart';
 import 'member_profile.dart';
 import 'garmin_connection.dart';
 import 'activity_history.dart';
@@ -429,6 +430,16 @@ class _ClubHomeState extends State<ClubHome> {
       competitions=List<dynamic>.from(await api.call('competitions/'));
     });
   }
+  Future<void> openCompetitionPreparation(Map row)async{
+    if(demo||busy||api.token.isEmpty||Uri.parse(api.base).scheme!='https')return;
+    final ownerToken=api.token,ownerBase=api.base,id=row['id'];
+    Future<dynamic> request(String method,Map<String,dynamic>? body)async{
+      if(api.token!=ownerToken||api.base!=ownerBase)throw StateError('Sesión cambiada');
+      return api.call('competitions/$id/preparation/',method:method,body:body);
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>
+      CompetitionPreparationPage(title:row['title'].toString(),request:request)));
+  }
   Future<void> deleteCompetition(Map row)async{
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Eliminar competición'),content:Text('¿Eliminar ${row['title']} de tus objetivos?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
     if(ok==true&&mounted)await run(()async{await api.call('competitions/${row['id']}/',method:'DELETE');competitions=List<dynamic>.from(await api.call('competitions/'));});
@@ -440,9 +451,9 @@ class _ClubHomeState extends State<ClubHome> {
     FilledButton.icon(key:const ValueKey('new-competition'),onPressed:busy||demo?null:()=>editCompetition(),icon:const Icon(Icons.add),label:const Text('Añadir competición')),
     if(competitions.isEmpty)const Text('Todavía no tienes competiciones.'),
     for(final e in competitions)Card(child:ListTile(
-      leading:const Icon(Icons.flag_outlined),title:Text(e['title']),
+      leading:const Icon(Icons.flag_outlined),title:Text(e['title']),onTap:busy||demo?null:()=>openCompetitionPreparation(e),
       subtitle:Text("${e['date']} · ${disciplines[e['discipline']]??e['discipline']} · Prioridad ${e['priority']}\n${e['distance_km']??'—'} km · ${e['elevation_m']??'—'} m+\n${e['notes']??''}"),
-      trailing:PopupMenuButton<String>(enabled:!busy&&!demo,onSelected:(v){if(v=='edit'){editCompetition(e);}else{deleteCompetition(e);}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))]))),
+      trailing:PopupMenuButton<String>(enabled:!busy&&!demo,onSelected:(v){if(v=='prepare'){openCompetitionPreparation(e);}else if(v=='edit'){editCompetition(e);}else{deleteCompetition(e);}},itemBuilder:(_)=>const [PopupMenuItem(value:'prepare',child:Text('Preparar competición')),PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))]))),
   ]);
   Future<void> loadActivities({bool more=false})async{
     if(more&&activityOffset==null)return;

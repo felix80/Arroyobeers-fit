@@ -114,3 +114,14 @@ fisiológica; permanece pendiente un piloto real con observaciones comparables,
 incertidumbre y rendimiento fuera de muestra. No hay adaptación automática
 por modelo, ni se cambian entrenamientos desde el seguimiento. Ver
 MOTOR_APRENDIZAJE_119_130.md. Siguiente bloque: competición 131–138.
+
+## Estado 0.38.0
+
+Fases 131–138 abordadas técnicamente: GPX privado con perfil derivado y cobertura
+de pendientes, tramos, escenarios aritméticos de tiempo por velocidad declarada
+(incluida diferenciación opcional por pendiente), logística autorrevisada,
+contexto de simulación y comparación posterior del temporizador. Migración
+aditiva 0022. No es un modelo de tiempo de carrera validado, no prescribe ritmos
+ni nutrición, no estima el efecto de un entrenamiento y no altera el calendario.
+Ver MOTOR_COMPETICION_131_138.md. Faltan ensayos de campo con recorridos reales;
+siguiente bloque: Garmin 139–145.

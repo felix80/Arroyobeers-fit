@@ -176,6 +176,22 @@ class SeasonBlocks(OwnedViewSet):
 class Competitions(OwnedViewSet):
     serializer_class=CompetitionSerializer
 
+    @action(detail=True,methods=["get","post"],url_path="preparation")
+    def preparation(self,request,pk=None):
+        from cycling_competition.route import RouteError
+        from .competition_preparation import content,change,route_cues
+        c=self.get_object()
+        try:
+            data=(content(c,timezone.localdate()) if request.method=="GET"
+                  else change(c,request.user,timezone.localdate(),request.data))
+            data["route_cues"]=route_cues(data["route"])
+            return Response(data,headers={"Cache-Control":"no-store"})
+        except Competition.DoesNotExist:
+            return Response({"detail":"Competición no disponible."},status=404)
+        except (RouteError,ValueError,TypeError,OverflowError):
+            return Response({"detail":"Revisa el GPX (un único track UTF-8 de hasta 2 MB), la fecha y los datos del escenario o resultado."},status=400)
+
+
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
 

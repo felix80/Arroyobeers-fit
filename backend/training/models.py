@@ -115,6 +115,9 @@ class Competition(models.Model):
     elevation_m = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(30000)])
     priority = models.CharField(max_length=1, default="B", choices=[("A","Principal"),("B","Secundaria"),("C","Preparación")])
     notes = models.TextField(blank=True, max_length=1000)
+    # Derived private route geometry only; never raw GPX or coordinates.
+    route_profile = models.JSONField(null=True, blank=True, default=None, editable=False)
+    race_scenario = models.JSONField(null=True, blank=True, default=None, editable=False)
     class Meta:
         ordering = ["date","id"]
 
