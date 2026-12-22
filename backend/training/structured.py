@@ -5,6 +5,8 @@ from cycling_planner.planner import session
 from datetime import date
 from .season_week import roadmap, interval_slot, easy_roles
 from cycling_planner.periodization import LONG_MINUTES, MINUTES_AFTER_LONG
+from cycling_library.modalities import (LABELS, venue_map, venue,
+    preferred_families, fragmented_intervals, context_cues, declared_focus, course_focus)
 
 from cycling_library.catalog import (CATALOG, INTERVALS, DRAFT_HARD, SPECIAL_EASY,
     VERSION as LIBRARY_VERSION, library, eligible_modes, interval_steps, interval_range)
@@ -37,10 +39,15 @@ def options(snapshot, today):
             reason=f"Falta {name} con fecha válida hasta el domingo propuesto (máximo 180 días). Se mantiene el esfuerzo libre."
     if references.get("power",{}).get("source")=="profile":
         reason+=f" FTP del perfil · {profile['ftp']} W. Confirma su vigencia para esta semana. Para intervalos se requiere un FTP histórico vigente."
+    near=upcoming(snapshot,today)
+    discipline,source=declared_focus(profile,near)
     modes=eligible_modes(profile,references)
     choices={k:v["label"] for k,v in CATALOG.items() if any(k in kinds for kinds in modes.values())}
     return {"choices":choices,"references":references,"suggested":selected,"reason":reason,
-            "mode_choices":modes,"library":library(),"library_version":LIBRARY_VERSION}
+            "mode_choices":modes,"library":library(),"library_version":LIBRARY_VERSION,
+            "modality_context":{"discipline":discipline,"source":source,
+                "label":LABELS.get(discipline,"Sin modalidad declarada"),
+                "training_venues":venue_map(profile),"declared_only":True}}
 
 
 def structure(snapshot, today, review, basis, rows, user=None):
@@ -62,13 +69,20 @@ def structure(snapshot, today, review, basis, rows, user=None):
                  or (user is not None and _subjective_decline(user,today))):
         raise InputError("Selecciona resistencia o descarga")
     race=upcoming(snapshot,today)
+    profile=snapshot["profile"] or {}
+    discipline,modality_source=declared_focus(profile,race)
     phase=roadmap(today,snapshot["competitions"])[0]
     selected=None
     if hard or kind in ("cadence","evaluation"):
-        selected=interval_slot(rows,CATALOG[kind]["min_minutes"])
+        selected=interval_slot(rows,CATALOG[kind]["min_minutes"],profile)
     elif kind in ("durability","simulation"):
-        candidate=max(rows,key=lambda r:r["minutes"])
-        if candidate["minutes"]>=CATALOG[kind]["min_minutes"]:selected=candidate
+        candidates=rows
+        if kind=="simulation" and race:
+            # Indoor does not substitute for an outdoor race simulation.
+            candidates=[r for r in rows if venue(profile,date.fromisoformat(r["date"]))!=
+                        ("outdoor" if discipline=="indoor" else "indoor")]
+        candidate=max(candidates,key=lambda r:r["minutes"],default=None)
+        if candidate and candidate["minutes"]>=CATALOG[kind]["min_minutes"]:selected=candidate
         # A long session directly after another long session must remain recovery.
         if selected and any(date.fromisoformat(selected["date"])-date.fromisoformat(r["date"])==timedelta(days=1)
                             and r["minutes"]>=LONG_MINUTES for r in rows):selected=None
@@ -82,7 +96,9 @@ def structure(snapshot, today, review, basis, rows, user=None):
     longest=max(rows,key=lambda r:r["minutes"])
     capped=False
     easy_index=0
+    session_settings=[]
     for index,row in enumerate(rows):
+        setting=venue(profile,date.fromisoformat(row["date"]))
         minutes=row["minutes"]
         recovery=kind=="deload" or focus=="post_event_review"
         previous=rows[index-1] if index else None
@@ -110,7 +126,7 @@ def structure(snapshot, today, review, basis, rows, user=None):
             watts=ref.get("watts")
             evidence=interval_evidence(user,today,kind,watts) if user else None
             steps,dose=interval_steps(item,kind,watts,
-                fragmented=focus=="aerobic_foundation_review" or bool(race and race["discipline"]=="mtb"),
+                fragmented=fragmented_intervals(discipline,focus,phase["tag"]=="specific",setting,kind),
                 evidence=evidence)
             item.update(title=CATALOG[kind]["title"],steps=steps,
                 description=f"{dose['repeats']} bloque(s) de {dose['work_seconds']} s con {dose['rest_seconds']} s suaves tras cada uno. "
@@ -124,7 +140,7 @@ def structure(snapshot, today, review, basis, rows, user=None):
             if kind=="durability":
                 item["description"]+=" Mantén el mismo esfuerzo cómodo en el tramo central; revisa después las condiciones del registro."
             if kind=="simulation":
-                item["description"]+=f" Objetivo {race['discipline']} · {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m. Usa un recorrido conocido, sin perseguir tiempos."
+                item["description"]+=f" Objetivo {LABELS.get(discipline,discipline)} · {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m. Usa un recorrido conocido, sin perseguir tiempos."
             if kind=="evaluation":
                 item["steps"][1].update(low=round(ref["watts"]*.55),high=round(ref["watts"]*.60))
                 item["description"]+=" Registra el contexto del dispositivo y las condiciones; compara únicamente sesiones equivalentes."
@@ -132,9 +148,14 @@ def structure(snapshot, today, review, basis, rows, user=None):
             easy_roles(item,row is longest,easy_index,snapshot["profile"],race,phase["tag"]=="specific")
             easy_index+=1
         if race and row is longest and not recovery and row is not selected and race["date"]>=row["date"]:
-            if phase["tag"]=="specific" and (race.get("distance_km") or 0)>=100:
+            if phase["tag"]=="specific" and setting!="indoor" and (race.get("distance_km") or 0)>=100:
                 item["description"]+=" Ensaya la alimentación prevista para la prueba."
-            item["description"]+=f" Objetivo {race['discipline']} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
+            item["description"]+=f" Objetivo {LABELS.get(discipline,discipline)} del {race['date']} · {race['distance_km'] or '—'} km · {race['elevation_m'] or '—'} m."
+        if not race and discipline and row is longest and not recovery and row is not selected and setting!="indoor":
+            title,detail=course_focus({"discipline":discipline})
+            item["description"]+=" "+title+". "+detail
+        item["description"]+=" "+context_cues(discipline,setting,mode,recovery,kind if row is selected else "easy",row is longest)
+        session_settings.append({"date":row["date"],"venue":setting})
         out.append(item)
     total=sum(r["minutes"] for r in out)
     reason=("Descarga seleccionada. Se reduce cada sesión un 25 % con redondeo hacia abajo y mínimo de 20 min." if kind=="deload" else
@@ -158,13 +179,15 @@ def structure(snapshot, today, review, basis, rows, user=None):
             reason+=f" Quedan {unused} min sin asignar. El límite es un máximo, no una cuota."
     basis.update(week_focus=phase["label"],target_mode="rpe_open" if mode=="open" else mode,template=kind,original_minutes=original,explanation=reason,
                  planned_minutes=total,library_version=LIBRARY_VERSION,
-                 selected_family=kind,interval_dose=dose)
+                 selected_family=kind,interval_dose=dose,
+                 modality={"discipline":discipline,"source":modality_source,"label":LABELS.get(discipline,"Sin modalidad declarada"),
+                           "venues":session_settings,"declared_only":True,"physiological_validation":False})
     return out
 
 
 def upcoming(snapshot,today):
     start=today+timedelta(days=7-today.weekday())
-    return min((e for e in snapshot["competitions"] if e["date"]>=str(start) and e["priority"] in ("A","B")),
+    return min((e for e in snapshot.get("competitions",[]) if e["date"]>=str(start) and e["priority"] in ("A","B")),
                key=lambda e:(e["date"],e["priority"]),default=None)
 
 
@@ -248,12 +271,12 @@ def recommend(user, snapshot, today, planning, existing, observations):
         result["horizon"]=f"Prueba A · {race['date']} · {week['days_from_week_end_to_primary']} días desde el domingo de la semana propuesta."
     near=upcoming(snapshot,today)
     if near and near["priority"]=="B":
-        label={"mtb":"MTB","road":"Carretera"}.get(near["discipline"],near["discipline"])
+        label=LABELS.get(near["discipline"],near["discipline"])
         result["horizon"]=(f"Secundaria · {near['date']} · {label} · {near['distance_km'] or '—'} km · {near['elevation_m'] or '—'} m. "
                            "Orienta el recorrido de la salida principal. La fase se calcula con las pruebas A y las competiciones inmediatas. "
                            +result.get("horizon",""))
-    if near and near["priority"]=="B" and result["roadmap"][0]["tag"]=="specific" and snapshot["profile"].get("experience")=="advanced":
-        race=dict(near,discipline="mtb_other" if near["discipline"]=="mtb" else near["discipline"])
+    if near and near["priority"]=="B" and result["roadmap"][0]["tag"]=="specific" and (snapshot.get("profile") or {}).get("experience")=="advanced":
+        race=near
         if focus=="aerobic_foundation_review":
             focus="specificity_review"
             result["focus"]=focus
@@ -273,8 +296,9 @@ def recommend(user, snapshot, today, planning, existing, observations):
     elif (mode=="power" and min(scores)>=4 and not existing and race and
           max(planning["availability"]["daily_minutes"].values(),default=0)>=50 and
           focus in ("development_review","specificity_review")):
-        preferred="vo2" if race["discipline"]=="mtb_other" else "threshold"
-        for kind in ([preferred,"sweet_spot","tempo"] if focus=="specificity_review" else ["tempo","sweet_spot"]):
+        # Do not let a native alias (e.g. road for gran fondo) erase the chosen focus.
+        preferred_event=near or race
+        for kind in preferred_families(preferred_event["discipline"],focus):
             if kind in result["choices"] and progression(user,today,kind,result["references"]["power"]["watts"]):
                 result.update(suggested="power/"+kind,reason=f"Propuesta de {result['choices'][kind]} por la fase de temporada y una sesión similar completada y valorada. Requiere revisión y 50 minutos disponibles.")
                 break

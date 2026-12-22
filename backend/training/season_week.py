@@ -2,19 +2,7 @@
 from datetime import date,timedelta
 
 
-def course_focus(event):
-    km=event.get("distance_km") or 0
-    ascent=event.get("elevation_m") or 0
-    climb=bool(km and ascent/km>=15)
-    if event["discipline"] in ("mtb","mtb_other"):
-        return ("MTB en subida","Practica la tracción en subidas conocidas, sin forzar el desarrollo.") if climb else (
-            "Técnica MTB","Practica trazadas y cambios de marcha en un tramo conocido.")
-    if climb:
-        return "Subidas regulares","Mantén el esfuerzo estable al cambiar de pendiente."
-    if km>=100:
-        return "Fondo en carretera","Ensaya la posición y la alimentación de la marcha."
-    return "Ritmo estable","Evita acelerones al cambiar de terreno."
-
+from cycling_library.modalities import course_focus, venue
 
 def cycle(start,events):
     # These horizons organize the review, not hard physiological thresholds.
@@ -45,7 +33,7 @@ def roadmap(today,events):
     return [cycle(start+timedelta(weeks=i),events) for i in range(6)]
 
 
-def interval_slot(rows,min_minutes=50):
+def interval_slot(rows,min_minutes=50,profile=None):
     # Keep a long ride distinct when another suitable slot is available.
     dates=[date.fromisoformat(r["date"]) for r in rows]
     longest=max(rows,key=lambda r:r["minutes"])
@@ -53,7 +41,7 @@ def interval_slot(rows,min_minutes=50):
     def rank(row):
         d=date.fromisoformat(row["date"])
         adjacent=sum(abs((d-other).days)==1 for other in dates)
-        return adjacent, row is longest and row["minutes"]>=90, d.weekday()>=5, d
+        return adjacent, row is longest and row["minutes"]>=90, venue(profile,d)!="indoor", d.weekday()>=5, d
     # Do not place an interval session adjacent to another long session.
     return min((r for r in rows if r["minutes"]>=min_minutes and not (r is longest and r["minutes"]>=90) and not any(
         abs((date.fromisoformat(r["date"])-d).days)==1 for d in long_dates)),key=rank,default=None)
@@ -63,9 +51,11 @@ def easy_roles(item,main_day,index,profile,race,specific):
     if main_day:
         if race and specific:
             title,detail=course_focus(race)
-            item["description"]=title+". "+detail
+            if venue(profile,date.fromisoformat(item["date"]))=="indoor" and race["discipline"]!="indoor":
+                item["description"]="Rodillo · continuidad aeróbica. No simula el recorrido, las curvas ni el terreno de la competición."
+            else:item["description"]=title+". "+detail
         return
-    trainer=profile.get("has_trainer") and date.fromisoformat(item["date"]).weekday()<5
+    trainer=venue(profile,date.fromisoformat(item["date"]))=="indoor"
     label="Rodillo" if trainer else "Rodaje"
     item["description"]=label+(" · pedaleo fluido, sin tirones." if index%2==0 else
         " · ritmo uniforme. Comprueba que puedes conversar también al final.")

@@ -6,7 +6,7 @@ from .workout_fit import validate_steps
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model=Profile
-        fields=["ftp","weekly_hours","goals","availability","age","weight_kg","experience","has_power","has_hr","has_trainer","intensity_preference","max_hr","resting_hr","rest_days","daily_limits"]
+        fields=["ftp","weekly_hours","goals","availability","age","weight_kg","experience","has_power","has_hr","has_trainer","training_venues","preferred_discipline","intensity_preference","max_hr","resting_hr","rest_days","daily_limits"]
 
     def validate_rest_days(self,value):
         if not isinstance(value,list) or any(type(day) is not int or not 0<=day<=6 for day in value) or len(set(value))!=len(value):
@@ -30,6 +30,12 @@ class ProfileSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("No puedes elegir pulso si has indicado que no dispones de pulsómetro.")
         if any(current("daily_limits",{}).get(str(day),0)>0 for day in current("rest_days",[])):
             raise serializers.ValidationError("Los días de descanso no pueden tener minutos disponibles.")
+        from cycling_library.modalities import venue_map
+        from cycling_engine import InputError
+        try:
+            venue_map({k:current(k, [] if k=="rest_days" else None) for k in ("training_venues","has_trainer","rest_days")})
+        except InputError as exc:
+            raise serializers.ValidationError(str(exc)) from None
         return attrs
 
 class ActivitySerializer(serializers.ModelSerializer):

@@ -92,3 +92,14 @@ Las evaluaciones son submáximas y descriptivas; sprint se implementa como acele
 controlada no máxima. No hay automatización de pruebas máximas, verificación fisiológica
 ni aprendizaje del cumplimiento de intervalos. Véase MOTOR_BIBLIOTECA_100_111.md.
 Siguiente bloque: modalidades 112–118, con especificidad y alternativas según equipo.
+
+## Estado 0.36.0
+
+Fases 112–118: modalidades de competición declaradas y preferencia habitual,
+rodillo/exterior por día, selección y fragmentación de familias según prueba,
+orientaciones de recorrido y controles de pulso/sensaciones. Migración aditiva
+0021; las competiciones existentes conservan su modalidad. No se presupone el
+entorno real, ni se recalibra un sensor ni se automatizan intervalos exigentes
+por pulso o RPE. Ver MOTOR_MODALIDADES_112_118.md. Continúa aprendizaje 119–130:
+cumplimiento efectivo de intervalos, RPE, respuesta individual y evaluación
+prospectiva temporal con límites y reversión.

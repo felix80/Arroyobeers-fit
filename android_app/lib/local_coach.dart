@@ -609,6 +609,12 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
                     DropdownMenuItem(value:'$mode/${entry.key}',child:Text(mode=='open'?"${entry.value} · esfuerzo libre":"${entry.value} · ${mode=='power' ? '${refs[mode]['watts']} W FTP' : 'VT1 ${refs[mode]['vt1_bpm']} ppm'} · ${refs[mode]['date']??'Perfil'}",overflow:TextOverflow.ellipsis)),
             ],onChanged:(v)=>setState((){template=v??'open';checks['efforts_reviewed']=false;})),
             const Text('Las sesiones específicas requieren una semana compatible, disponibilidad y sensaciones revisadas. Para los intervalos se requieren 50 minutos separados de salidas largas.'),
+            if(config['modality_context'] is Map)...[
+              Text("Modalidad de referencia · ${config['modality_context']['label']}"),
+              if(config['modality_context']['training_venues'] is Map)
+                Text((config['modality_context']['training_venues'] as Map).isEmpty?'Entorno de los días sin indicar. Puedes definirlo en Configurar usuario.':
+                  'Entorno declarado · ${(config['modality_context']['training_venues'] as Map).entries.map((e)=>"${['Lu','Ma','Mi','Ju','Vi','Sá','Do'][int.parse(e.key.toString())]} ${e.value=='indoor'?'rodillo':'exterior'}").join(' · ')}'),
+            ],
             if(config['library'] is List)
               ExpansionTile(title:const Text('Biblioteca de sesiones'),children:[
                 for(final family in config['library'])
@@ -699,6 +705,8 @@ class _LocalCoachPageState extends State<LocalCoachPage> {
               Text("Margen no asignado: ${basis['planned_distribution']['unused_minutes']} min"),
               const Text('Son objetivos de planificación, no tiempo real en zonas ni distribución fisiológica medida.'),
             ]),
+            if(basis['modality'] is Map)
+              Text("Modalidad · ${basis['modality']['label']}"),
             if(!targeted&&basis['explanation']!=null)Text(basis['explanation']),
             if(targeted)...[
               Text("${basis['target_mode']=='power'?'Potencia':'Pulso'} · ${focuses[basis['focus']]??'Semana revisada'}"),

@@ -1,3 +1,4 @@
+from cycling_library.modalities import COMPETITION_CHOICES
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -15,6 +16,8 @@ class Profile(models.Model):
     has_power = models.BooleanField(null=True, blank=True)
     has_hr = models.BooleanField(null=True, blank=True)
     has_trainer = models.BooleanField(null=True, blank=True)
+    training_venues = models.JSONField(null=True, blank=True, default=None)
+    preferred_discipline = models.CharField(max_length=16,choices=COMPETITION_CHOICES,null=True,blank=True,default=None)
     intensity_preference = models.CharField(max_length=16, default="unknown", choices=[("unknown","Sin indicar"),("power","Potencia"),("heart_rate","Pulso"),("rpe","Sensaciones")])
     max_hr = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(30),MaxValueValidator(250)])
     resting_hr = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(25),MaxValueValidator(200)])
@@ -107,7 +110,7 @@ class Competition(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     title = models.CharField(max_length=150)
     date = models.DateField()
-    discipline = models.CharField(max_length=16, choices=[("mtb","MTB"),("road","Carretera"),("gravel","Gravel"),("other","Otra")])
+    discipline = models.CharField(max_length=16, choices=COMPETITION_CHOICES)
     distance_km = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0.1),MaxValueValidator(2000)])
     elevation_m = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(30000)])
     priority = models.CharField(max_length=1, default="B", choices=[("A","Principal"),("B","Secundaria"),("C","Preparación")])

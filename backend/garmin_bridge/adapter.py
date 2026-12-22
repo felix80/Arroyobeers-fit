@@ -125,6 +125,9 @@ def build_report(snapshot,expected_user_id):
     try:start=today-timedelta(days=90);end=today-timedelta(days=1)
     except OverflowError:raise InputError("Fecha fuera de rango") from None
     p=owner(d["profile"],uid) if d.get("profile") is not None else None
+    from cycling_library.modalities import native_discipline, venue_map, declared_focus
+    venue_map(p)
+    declared_focus(p,None)
     ftp=date_records(d.get("ftp_history",[]),uid,today,"ftp_history")
     hr=date_records(d.get("hr_history",[]),uid,today,"hr_history")
     acts=arr(d.get("activities",[]),"activities")
@@ -202,8 +205,8 @@ def build_report(snapshot,expected_user_id):
     events=[]
     for raw in arr(d.get("competitions",[]),"competitions"):
         e=owner(raw,uid);disc=e.get("discipline")
-        if disc not in ("mtb","road","gravel","other"):raise InputError("Disciplina de competición inválida")
-        events.append({"date":iso_date(e.get("date"),"competition.date").isoformat(),"discipline":"mtb_other" if disc=="mtb" else disc,
+        native=native_discipline(disc)
+        events.append({"date":iso_date(e.get("date"),"competition.date").isoformat(),"discipline":native,
                        "distance_km":optional_number(e.get("distance_km"),"distance_km",minimum=0.1,maximum=2000),
                        "ascent_m":optional_number(e.get("elevation_m"),"elevation_m",maximum=30000)})
     payload["events"]=events

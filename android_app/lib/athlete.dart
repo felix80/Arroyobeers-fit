@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const disciplines={'mtb':'MTB','road':'Carretera','gravel':'Gravel','other':'Otra'};
+const disciplines={'mtb':'MTB (sin especificar)','mtb_xco':'MTB · XCO','mtb_marathon':'MTB · XCM','road':'Carretera','gran_fondo':'Gran fondo','gravel':'Gravel','indoor':'Ciclismo indoor','other':'Otra'};
 const priorities={'A':'Principal','B':'Secundaria','C':'Preparación'};
 const weekdays=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 
@@ -31,8 +31,10 @@ class _AthleteDialogState extends State<AthleteDialog> {
     }
     if(widget.kind=='profile'){
       values['experience']??='unknown';values['intensity_preference']??='unknown';
+      if(!disciplines.containsKey(values['preferred_discipline']))values['preferred_discipline']='unknown';
       final limits=Map.from(values['daily_limits']??{});
-      for(var i=0;i<7;i++){values['day$i']=limits['$i'];}
+      final venues=Map.from(values['training_venues']??{});
+      for(var i=0;i<7;i++){values['day$i']=limits['$i'];values['venue$i']=venues['$i']??'unknown';}
     }
   }
   @override void dispose(){for(final c in controllers.values){c.dispose();}super.dispose();}
@@ -75,8 +77,16 @@ class _AthleteDialogState extends State<AthleteDialog> {
         final value=values.remove('day$i');
         if(!rest.contains(i)&&value is int)limits['$i']=value;
       }
+      final venues=<String,String>{};
+      for(var i=0;i<7;i++){
+        final setting=values.remove('venue$i');
+        if(!rest.contains(i)&&setting is String&&
+          (setting=='outdoor'||(setting=='indoor'&&values['has_trainer']==true)))venues['$i']=setting;
+      }
+      values['training_venues']=venues;
+      if(values['preferred_discipline']=='unknown')values['preferred_discipline']=null;
       values['rest_days']=rest.toList()..sort();values['daily_limits']=limits;
-      Navigator.pop(context,{for(final key in ['ftp','weekly_hours','goals','availability','age','weight_kg','experience','has_power','has_hr','has_trainer','intensity_preference','max_hr','resting_hr','rest_days','daily_limits'])key:values[key]});
+      Navigator.pop(context,{for(final key in ['ftp','weekly_hours','goals','availability','age','weight_kg','experience','has_power','has_hr','has_trainer','training_venues','preferred_discipline','intensity_preference','max_hr','resting_hr','rest_days','daily_limits'])key:values[key]});
     }else if(widget.kind=='season'){
       Navigator.pop(context,{for(final key in ['title','start','end','focus','weekly_minutes','notes'])key:values[key]});
     }else if(widget.kind=='competition'){
@@ -102,6 +112,25 @@ class _AthleteDialogState extends State<AthleteDialog> {
         select('experience','Experiencia',{'unknown':'Sin indicar','beginner':'Inicial','intermediate':'Intermedia','advanced':'Avanzada'}),
         input('ftp','FTP del perfil (W, opcional)',integer:true),input('max_hr','FC máxima conocida (ppm)',integer:true),input('resting_hr','FC en reposo conocida (ppm)',integer:true),
         sensor('has_power','Medición de potencia'),sensor('has_hr','Pulsómetro'),sensor('has_trainer','Rodillo'),
+        ExpansionTile(title:const Text('Entorno de entrenamiento por día'),children:[
+          const Padding(padding:EdgeInsets.only(bottom:8),child:Text('Opcional. Dónde prevés entrenar cada día. No modifica los minutos ni confirma el dispositivo de potencia; puedes dejarlo sin indicar.')),
+          for(var i=0;i<7;i++)
+            if(!rest.contains(i))
+              Row(children:[
+                Expanded(child:Text(weekdays[i])),
+                Expanded(child:DropdownButton<String>(
+                  key:ValueKey('venue-$i'),isExpanded:true,
+                  value:values['venue$i']=='outdoor'||(values['venue$i']=='indoor'&&values['has_trainer']==true)?values['venue$i'] as String:'unknown',
+                  items:[
+                    const DropdownMenuItem(value:'unknown',child:Text('Sin indicar')),
+                    const DropdownMenuItem(value:'outdoor',child:Text('Exterior')),
+                    if(values['has_trainer']==true)const DropdownMenuItem(value:'indoor',child:Text('Rodillo')),
+                  ],
+                  onChanged:(v)=>setState(()=>values['venue$i']=v??'unknown'),
+                )),
+              ]),
+        ]),
+        select('preferred_discipline','Modalidad habitual',{'unknown':'Sin indicar',...disciplines}),
         select('intensity_preference','Prefiero entrenar por',{'unknown':'Sin indicar','power':'Potencia','heart_rate':'Pulso','rpe':'Sensaciones (RPE)'}),
         input('goals','Objetivos',maxLength:4000),input('availability','Otras limitaciones (texto)',maxLength:2000),
       ]else if(widget.kind=='season')...[

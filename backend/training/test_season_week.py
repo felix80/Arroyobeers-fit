@@ -46,3 +46,34 @@ class SeasonTests(SimpleTestCase):
         self.assertEqual([r["tag"] for r in plan[-4:]],["taper","before","race","return"])
         self.assertNotIn("en total",plan[-1]["detail"])
         self.assertIn("disponibilidad",season_projection(self.today,[event],planning,[],set())[0]["detail"])
+
+    def test_specific_templates_change_interval_shape_not_dose(self):
+        rows=[dict(date=d,minutes=m) for d,m in zip(
+            ["2026-12-28","2026-12-30","2027-01-02","2027-01-03"],[55,55,93,90])]
+        profile=dict(has_power=True,has_hr=True,has_trainer=True,experience="advanced",
+                     weekly_hours=7,training_venues={"2":"indoor","5":"outdoor"})
+        wb={k:4 for k in ("sleep","legs","motivation","stress")}
+        snap=dict(profile=profile,wellbeing=wb,ftp_history=[dict(date=str(self.today),watts=238)],
+                  hr_history=[dict(date=str(self.today),vt1_bpm=139,vt2_bpm=153)],competitions=[])
+        review=dict(action="preview_draft",structure=dict(mode="power",kind="tempo",confirmed=True))
+        results={}
+        for disc in ("mtb_xco","mtb_marathon","road","gran_fondo"):
+            snap["competitions"]=[dict(self.race,discipline=disc)]
+            basis=dict(focus="specificity_review",budget=dict(cap_minutes=293,existing_minutes=0))
+            out=structure(snap,self.today,review,basis,rows)
+            self.assertEqual(basis["modality"]["discipline"],disc)
+            self.assertEqual(sum(r["minutes"] for r in out),248)
+            self.assertEqual([r["date"] for r in out if r["title"]=="Tempo"],["2026-12-30"])
+            dose=basis["interval_dose"]
+            self.assertIn("Rodillo declarado",out[1]["description"])
+            self.assertEqual(sum(s["seconds"] for s in out[1]["steps"]),55*60)
+            results[disc]=dose
+        self.assertLess(results["mtb_xco"]["work_seconds"],results["mtb_marathon"]["work_seconds"])
+        self.assertEqual(results["mtb_xco"]["interval_seconds"],results["mtb_marathon"]["interval_seconds"])
+        for mode in ("hr","open"):
+            basis=dict(focus="specificity_review",budget=dict(cap_minutes=293,existing_minutes=0))
+            out=structure(snap,self.today,dict(action="preview_draft",structure=dict(mode=mode,kind="easy",confirmed=True)),basis,rows)
+            for item in out:
+                self.assertIn("techo" if mode=="hr" else "Sensaciones",item["description"])
+                self.assertEqual(item["steps"][1]["target"],"heart_rate" if mode=="hr" else "open")
+                if mode=="hr":self.assertEqual(item["steps"][1]["high"],138)

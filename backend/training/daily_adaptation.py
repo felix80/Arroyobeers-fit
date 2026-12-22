@@ -1,4 +1,5 @@
 """Prospective accepted open-session plans and native daily review, no writes."""
+from cycling_library.modalities import native_discipline
 from datetime import timedelta
 from math import ceil
 from django.core import signing
@@ -72,7 +73,7 @@ def _state(user,today):
     activities=[{"id":str(r["id"]),"date":n["date"],"duration_s":ceil(n["duration_s"]),"discipline":"other"} for r,n in zip(raw,native)]
     days=[{"date":r["date"],"sessions":r["observed_sessions"],"minutes":round(r["observed_duration_s"]/60,1)}
           for r in report["native_daily"] if str(today-timedelta(days=14))<=r["date"]<str(today)]
-    events=[{"id":str(e["id"]),"date":e["date"],"discipline":"mtb_other" if e["discipline"]=="mtb" else e["discipline"],
+    events=[{"id":str(e["id"]),"date":e["date"],"discipline":native_discipline(e["discipline"]),
             "priority":e["priority"],"estimated_minutes":None} for e in snapshot["competitions"]]
     available=None;weekly=None
     if p:

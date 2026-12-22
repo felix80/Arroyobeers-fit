@@ -2,6 +2,7 @@
 
 No legacy fallback, no plan persistence or prescription.
 """
+from cycling_library.modalities import native_discipline
 from datetime import timedelta
 from cycling_engine import InputError
 from garmin_bridge.django_source import report_from_models
@@ -9,7 +10,7 @@ from . import models
 from .structured import recommend, weekly_context, restrict_options
 from .weekly_review import apply_event_review, draft_basis, event_context
 
-VERSION="0.35.0"
+VERSION="0.36.0"
 def profile_setup(profile):
     names=("Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")
     limits=(profile.daily_limits or {}) if profile else {}
@@ -140,7 +141,7 @@ def planning_inputs(user,today):
                   .order_by("pk").values("id","date","minutes","title","description","steps","completed","actual_minutes","rpe","feedback")[:1001])
     if len(existing)>1000:raise InputError("Too many sessions")
     planning={"events":[{"id":str(e["id"]),"date":e["date"],
-                        "discipline":"mtb_other" if e["discipline"]=="mtb" else e["discipline"],
+                        "discipline":native_discipline(e["discipline"]),
                         "priority":e["priority"],"estimated_minutes":None}
                        for e in snapshot["competitions"]],
               "weeks":26,
