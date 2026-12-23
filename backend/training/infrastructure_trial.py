@@ -113,7 +113,7 @@ def run_trial(root):
     # No TCP socket, no production service, no provider calls.
     proc=subprocess.Popen([sys.executable,"-m","gunicorn","config.wsgi:application",
                            "--bind",f"unix:{sock}","--workers","1","--worker-class","sync",
-                           "--timeout","60","--graceful-timeout","10","--umask","0077",
+                           "--timeout","60","--graceful-timeout","10","--umask","63",
                            "--access-logfile",str(root/"access.log"),"--error-logfile",str(root/"error.log"),
                            "--log-level","warning"],
                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

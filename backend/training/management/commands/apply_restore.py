@@ -43,8 +43,8 @@ class Command(BaseCommand):
         connections.close_all()
         try:
             assert_offline(live)
-            required = MigrationLoader(None).graph.leaf_nodes()
-            emergency = restore_offline(prepared, live, required)
+            required = MigrationLoader(None).graph.nodes
+            emergency = restore_offline(prepared, live, required, exact_schema=True)
         except (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired):
             raise CommandError("Restauración no confirmada. No reinicies los servicios hasta verificar el estado y la copia de emergencia.") from None
         if emergency:

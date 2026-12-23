@@ -56,6 +56,22 @@ class GarminIndividualIntegration(TestCase):
     def history(self,method="get"):
         return getattr(self.api,method)("/api/garmin-history/",{},format="json",secure=True)
 
+    def test_queue_snapshot_no_mutation_and_single_worker(self):
+        from training.infrastructure import queue_snapshot
+        self.enqueue()
+        self.as_user(self.b)
+        self.enqueue(self.key_b)
+        root,key=vault.storage()
+        before={p.name:p.read_bytes() for p in root.glob("*.job")}
+        counts=queue_snapshot(root,key)
+        self.assertEqual(counts["queued"],2)
+        self.assertEqual(counts["invalid"],0)
+        self.assertEqual({p.name:p.read_bytes() for p in root.glob("*.job")},before)
+        with lock(root,"individual-worker.lock",blocking=False) as free:
+            self.assertTrue(free)
+            self.assertEqual(jobs.run_pending(3),{"busy":1})
+        self.auth.assert_not_called()
+
     def test_https_token_consent_and_no_inline_network(self):
         self.assertEqual(self.connection(secure=False).status_code,503)
         self.api.credentials()

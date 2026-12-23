@@ -18,12 +18,12 @@ class PublicAPIMiddleware:
             # Do not accept unbounded streaming or malformed lengths.
             length = request.META.get("CONTENT_LENGTH", "")
             if request.META.get("HTTP_TRANSFER_ENCODING"):
-                return JsonResponse({"detail": "Se requiere una longitud de contenido conocida."}, status=411)
+                return JsonResponse({"detail": "Se requiere una longitud de contenido conocida."}, status=411,headers={"Cache-Control":"no-store"})
             if length:
                 if not str(length).isascii() or not str(length).isdigit() or len(str(length)) > 12:
-                    return JsonResponse({"detail": "Longitud de contenido inválida."}, status=400)
+                    return JsonResponse({"detail": "Longitud de contenido inválida."}, status=400,headers={"Cache-Control":"no-store"})
                 if int(length) > 12 * 1024 * 1024:
-                    return JsonResponse({"detail": "Petición demasiado grande."}, status=413)
+                    return JsonResponse({"detail": "Petición demasiado grande."}, status=413,headers={"Cache-Control":"no-store"})
         response = self.get_response(request)
         if request.path_info.startswith("/api/"):
             response["Cache-Control"] = "no-store"

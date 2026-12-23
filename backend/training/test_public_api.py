@@ -56,8 +56,10 @@ class PublicAPITests(TestCase):
     def test_host_validation(self):
         self.assertEqual(self.client.get("/api/health/",HTTP_HOST="evil.example").status_code,400)
     def test_body_limit(self):
-        self.assertEqual(self.client.get("/api/health/",CONTENT_LENGTH=str(13*1024*1024)).status_code,413)
-        self.assertEqual(self.client.get("/api/health/",HTTP_TRANSFER_ENCODING="chunked").status_code,411)
+        for response,code in ((self.client.get("/api/health/",CONTENT_LENGTH=str(13*1024*1024)),413),
+                              (self.client.get("/api/health/",HTTP_TRANSFER_ENCODING="chunked"),411)):
+            self.assertEqual(response.status_code,code)
+            self.assertEqual(response["Cache-Control"],"no-store")
     @override_settings(SECURE_SSL_REDIRECT=True)
     def test_https_required(self):
         # Raw forwarded headers are not trusted by Django.

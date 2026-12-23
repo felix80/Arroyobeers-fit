@@ -126,6 +126,28 @@ class BackupTests(SimpleTestCase):
             self.assertTrue(manual.exists())
             self.assertTrue(symlink.is_symlink())
 
+    def test_rehearsal_preserves_source_and_rejects_unknown_migrations(self):
+        from training.infrastructure import rehearsal
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            source=root/"db.sqlite3"
+            self.make_db(source).close()
+            original=source.read_bytes()
+            result=rehearsal(source,[("training","test")])
+            self.assertTrue(result["verified"])
+            self.assertTrue(result["temporary_copy_removed"])
+            self.assertEqual(source.read_bytes(),original)
+            self.assertEqual(list(root.iterdir()),[source])
+            with closing(sqlite3.connect(source)) as conn:
+                conn.execute("INSERT INTO django_migrations VALUES('training','future')")
+                conn.commit()
+            with self.assertRaises(ValueError):
+                rehearsal(source,[("training","test")])
+            self.assertEqual(list(root.iterdir()),[source])
+            prepared=snapshot(source,root/"restore",prefix="restore-ready",revoke_sessions=True)
+            with self.assertRaises(ValueError):
+                restore_offline(prepared,source,[("training","test")],exact_schema=True)
+
     def test_prepare_command_no_live_mutation(self):
         with TemporaryDirectory() as d:
             root = Path(d)

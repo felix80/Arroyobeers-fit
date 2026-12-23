@@ -7,6 +7,7 @@ import re
 import sqlite3
 import stat
 import tempfile
+import time
 from contextlib import closing
 
 BACKUP_NAME = re.compile(r"auto-\d{8}T\d{12}Z\.sqlite3")
@@ -45,6 +46,13 @@ def verify_db(conn):
         raise ValueError("No parece una base de datos de Arroyobeers-fit.")
 
 
+def check_schema(conn,required_migrations,*,exact=False):
+    applied=set(conn.execute("SELECT app,name FROM django_migrations"))
+    expected=set(required_migrations)
+    if not expected<=applied or (exact and applied!=expected):
+        raise ValueError("La copia pertenece a otro esquema; requiere una revisión separada.")
+
+
 def snapshot(source, directory, prefix="auto", revoke_sessions=False):
     """SQLite online snapshot, checked before publishing an atomic private copy."""
     directory = private_dir(directory)
@@ -54,7 +62,11 @@ def snapshot(source, directory, prefix="auto", revoke_sessions=False):
     os.close(fd)
     try:
         with closing(readonly(source)) as src, closing(sqlite3.connect(temp, timeout=15)) as dst:
-            src.backup(dst, pages=256, sleep=0.1)
+            deadline=time.monotonic()+300
+            def progress(status,remaining,total):
+                if time.monotonic()>deadline:
+                    raise ValueError("Tiempo límite de copia agotado.")
+            src.backup(dst, pages=256, sleep=0.1, progress=progress)
             verify_db(dst)
             if revoke_sessions:
                 with dst:
@@ -156,7 +168,7 @@ def record_sync_event(status, result=None, path=None):
             os.unlink(temp)
 
 
-def restore_offline(prepared, live, required_migrations):
+def restore_offline(prepared, live, required_migrations, *, exact_schema=False):
     """Only invoked after the local operator and service checks confirm downtime."""
     import shutil
     live = Path(live)

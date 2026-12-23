@@ -416,6 +416,11 @@ def run_one(root,key,uid):
         return state
 
 
+def active_owners(ids):
+    """Batch account lookup; job processing still rechecks the owner under its lock."""
+    return get_user_model().objects.filter(is_active=True,is_superuser=False).exclude(username__iexact="demo").in_bulk(ids)
+
+
 def run_pending(max_jobs=20):
     if type(max_jobs) is not int or not 1<=max_jobs<=20:raise ValueError("Invalid job limit.")
     root,key=vault.storage()
@@ -424,16 +429,13 @@ def run_pending(max_jobs=20):
         if not free:return {"busy":1}
         entries=[]
         cancellations=[]
-        for p in root.iterdir():
-            match=CANCEL_NAME.fullmatch(p.name)
-            if match:
-                uid=int(match.group(1))
-                u=get_user_model().objects.filter(pk=uid,is_active=True,is_superuser=False).first()
-                try:
-                    if u is not None and u.username.lower()!="demo" and cancellation_pending(root,u):
-                        cancellations.append(uid)
-                except vault.CredentialError:
-                    totals["unavailable"]=totals.get("unavailable",0)+1
+        cancellation_ids=[int(match.group(1)) for p in root.iterdir()
+                          if (match:=CANCEL_NAME.fullmatch(p.name))]
+        for uid,u in active_owners(cancellation_ids).items():
+            try:
+                if cancellation_pending(root,u):cancellations.append(uid)
+            except vault.CredentialError:
+                totals["unavailable"]=totals.get("unavailable",0)+1
         for uid in sorted(cancellations)[:max_jobs]:
             try:state=run_one(root,key,uid)
             except (vault.CredentialError,OSError,ValueError):state="unavailable"
@@ -462,10 +464,8 @@ def enqueue_due():
     from .garmin_individual_preferences import due
     root,key=vault.storage()
     totals={"periodic_queued":0,"periodic_unavailable":0}
-    for p in root.iterdir():
-        if not vault.FILE.fullmatch(p.name):continue
-        u=get_user_model().objects.filter(pk=int(p.stem),is_active=True,is_superuser=False).first()
-        if u is None or u.username.lower()=="demo":continue
+    owner_ids=[int(p.stem) for p in root.iterdir() if vault.FILE.fullmatch(p.name)]
+    for u in active_owners(owner_ids).values():
         try:
             if not due(root,key,u):continue
             before=own_job(root,key,u)
