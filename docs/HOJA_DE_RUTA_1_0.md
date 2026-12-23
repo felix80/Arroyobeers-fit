@@ -168,6 +168,7 @@ actualizado. Se prueban navegación offline en ambos temas y regresiones de perf
 Garmin, retos y rendimiento. Sin migraciones ni requisitos nuevos. Ver
 INTERFAZ_156_165.md. CI del commit de la candidata 91ec87b2 completado; instalación
 en Raspberry confirmada por el titular el 23-12-2026 (copia, verificación Django,
-versión y salud local; tres unidades activas). Pendiente comprobación física en
-Android y confirmación visual; no se declara cerrada ni se adelanta la infraestructura
-166–175.
+versión y salud local; tres unidades activas). El titular confirma instalación y
+prueba de Android y aplaza las mejoras adicionales de interfaz/uso hasta después
+de 1.0; comprobación general, sin certificación visual por cada dispositivo.
+Cierre de entrega 0.50.0. Siguiente bloque: infraestructura 166–175.
