@@ -189,9 +189,7 @@ def restore_offline(prepared, live, required_migrations, *, exact_schema=False):
             os.fsync(file.fileno())
         with closing(readonly(temp)) as conn:
             verify_db(conn)
-            applied = set(conn.execute("SELECT app,name FROM django_migrations"))
-            if not set(required_migrations) <= applied:
-                raise ValueError("La copia pertenece a otro esquema; requiere migración separada.")
+            check_schema(conn,required_migrations,exact=exact_schema)
             for table in ("authtoken_token", "django_session"):
                 if conn.execute("SELECT 1 FROM " + table + " LIMIT 1").fetchone():
                     raise ValueError("La copia todavía contiene sesiones activas.")
