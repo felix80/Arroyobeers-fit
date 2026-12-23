@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:ciclismo_ia/main.dart';
 import 'package:ciclismo_ia/session.dart';
@@ -42,6 +43,31 @@ void main() {
     expect(decoded.username,'rider');
     expect(session.encode(),isNot(contains('password')));
     expect(()=>SavedSession.decode(SavedSession('http://example.org','rider',token).encode()),throwsFormatException);
+  });
+
+  test('Una respuesta tardía no modifica ni revela datos de otra sesión', () async {
+    for(final status in [200,401]){
+      for(final changeServer in [false,true]){
+        final response=Completer<http.Response>();
+        var unauthorized=false;
+        final api=Api(client:MockClient((_)=>response.future))
+          ..base=clubServer
+          ..token=token
+          ..onUnauthorized=() async {unauthorized=true;};
+        final pending=api.call('dashboard/');
+        final assertion=expectLater(pending,throwsA(isA<SessionExpired>()));
+        if(changeServer){
+          api.base='https://other.invalid';
+        }else{
+          api.token=List.filled(40,'b').join();
+        }
+        final currentToken=api.token;
+        response.complete(http.Response('{"username":"old-account"}',status));
+        await assertion;
+        expect(api.token,currentToken);
+        expect(unauthorized,isFalse);
+      }
+    }
   });
 
   testWidgets('Arranque con sesión válida, cierre y siguiente arranque', (tester) async {

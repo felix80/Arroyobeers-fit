@@ -13,3 +13,14 @@ android_app/*.iml
 *.jks
 *.keystore
 local.properties
+
+# Private local configuration, SQLite sidecars and signing material
+server.env
+api.env
+garmin-personal.json
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.p12
+*.pfx
+*.vault

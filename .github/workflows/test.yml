@@ -22,6 +22,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - run: python -m pip check
+      - name: Comprobar configuración de despliegue sintética
+        env:
+          DJANGO_DEBUG: '0'
+          DJANGO_PUBLIC_API: '1'
+          DJANGO_ALLOWED_HOSTS: 'testserver'
+          DJANGO_SECRET_KEY: 'synthetic-only-ci-key-long-not-for-real-deployment-9876543210'
+        run: python manage.py check --deploy --fail-level ERROR
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test

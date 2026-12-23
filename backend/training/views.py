@@ -343,7 +343,8 @@ class Events(viewsets.ReadOnlyModelViewSet):
     @action(detail=True,methods=["post"])
     def attendance(self,request,pk=None):
         e=self.get_object()
-        joined=request.data.get("joined")
+        body=request.data
+        joined=body.get("joined") if isinstance(body,dict) else None
         if type(joined) is not bool: return Response({"detail":"joined debe ser booleano"},status=400)
         if joined: e.participants.add(request.user)
         else: e.participants.remove(request.user)

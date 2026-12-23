@@ -11,9 +11,13 @@ class PublicAPIMiddleware:
         if settings.PUBLIC_API_ONLY:
             request.get_host()  # Validate even endpoints that do not otherwise use Host.
             if not request.path_info.startswith("/api/"):
-                return HttpResponseNotFound()
-            if request.path_info.startswith(("/api/coach-context/", "/api/coach-plan/", "/api/coach-notes/")):
-                return HttpResponseNotFound()
+                return HttpResponseNotFound(headers={"Cache-Control":"no-store"})
+            # DRF DefaultRouter also exposes format-suffixed routes (e.g.
+            # coach-notes.json). Block the endpoint segment, not just a slash
+            # prefix, so every representation of the retired API is private.
+            endpoint=request.path_info[len("/api/"):].split("/",1)[0].split(".",1)[0]
+            if endpoint in ("coach-context","coach-plan","coach-notes"):
+                return HttpResponseNotFound(headers={"Cache-Control":"no-store"})
             # Caddy + Gunicorn are configured to preserve Content-Length.
             # Do not accept unbounded streaming or malformed lengths.
             length = request.META.get("CONTENT_LENGTH", "")

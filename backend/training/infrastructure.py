@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import time
 
 from django.conf import settings
+from django.db import DatabaseError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -42,6 +43,23 @@ def queue_snapshot(root,key):
         except (vault.CredentialError,OSError,ValueError,TypeError):
             counts["invalid"]+=1
     return counts
+
+
+def garmin_queue_report():
+    """Distinguish unavailable states without exposing paths, keys or accounts."""
+    enabled=bool(settings.GARMIN_INDIVIDUAL_ENABLED)
+    result={"available":False,"enabled_in_this_process":enabled}
+    if not enabled:
+        return {**result,"diagnostic_state":"disabled"}
+    try:
+        root,key=vault.storage()
+    except (vault.CredentialError,OSError,ValueError):
+        return {**result,"diagnostic_state":"storage_unavailable"}
+    try:
+        counts=queue_snapshot(root,key)
+    except (vault.CredentialError,OSError,ValueError,TypeError,DatabaseError):
+        return {**result,"diagnostic_state":"queue_read_failed"}
+    return {**result,"available":True,"diagnostic_state":"ready","counts":counts}
 
 
 def rehearsal(source,expected):
@@ -85,13 +103,7 @@ def report(expected,verify_restore=False):
                 "arroyobeers-api.service","caddy.service","arroyobeers-garmin-individual.timer",
                 "arroyobeers-garmin-individual.service","arroyobeers-backup.timer","arroyobeers-backup.service")},
             "production_database_modified":False,"network_requested":False}
-    result["garmin_queue"]={"available":False}
-    if settings.GARMIN_INDIVIDUAL_ENABLED:
-        try:
-            root,key=vault.storage()
-            result["garmin_queue"]={"available":True,"counts":queue_snapshot(root,key)}
-        except (vault.CredentialError,OSError,ValueError):
-            pass
+    result["garmin_queue"]=garmin_queue_report()
     directory=backup_dir()
     result["backup"]={"available":False}
     if directory.exists():

@@ -59,6 +59,7 @@ class Api {
     final sentToken=token,sentBase=base;
     request.headers['Authorization']='Token $sentToken';
     final response=await http.Response.fromStream(await send(request,const Duration(seconds:30))).timeout(const Duration(seconds:30));
+    if(token!=sentToken||base!=sentBase)throw const SessionExpired();
     await checkSession(response.statusCode,sentToken);
     if(response.statusCode!=200)throw Exception('No se pudo generar el FIT: HTTP ${response.statusCode}.');
     final name=RegExp(r'filename="([0-9]{8}-[a-f0-9]{8}[.]fit)"').firstMatch(response.headers['content-disposition']??'')?.group(1);
@@ -69,10 +70,12 @@ class Api {
   Future<dynamic> call(String path, {String method='GET', Map<String,dynamic>? body}) async {
     final req=http.Request(method,Uri.parse('$base/api/$path'));
     req.headers['Content-Type']='application/json';
-    final sentToken=token;
+    final sentToken=token,sentBase=base;
     if(sentToken.isNotEmpty) req.headers['Authorization']='Token $sentToken';
     if(body!=null) req.body=jsonEncode(body);
     final res=await http.Response.fromStream(await send(req,const Duration(seconds:15))).timeout(const Duration(seconds:15));
+    // A delayed response must not populate (or revoke) a different session.
+    if(token!=sentToken||base!=sentBase)throw const SessionExpired();
     await checkSession(res.statusCode,sentToken);
     if(res.statusCode<200 || res.statusCode>=300) throw Exception('HTTP ${res.statusCode}: ${utf8.decode(res.bodyBytes)}');
     return res.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));

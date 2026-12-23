@@ -214,3 +214,13 @@ intermedias por debajo de 1.0:
 No se adelanta una etiqueta o publicación 1.0. La estabilidad técnica no
 certifica el piloto prospectivo, eficacia fisiológica ni autorización del club;
 esas condiciones mantienen sus requisitos independientes.
+
+## Estado 0.90.0 — auditoría técnica intermedia
+
+Fases 176–177 en revisión: cierre de variantes de rutas antiguas (sufijos de
+formato), pruebas de acceso/no acceso entre cuentas, entrada de asistencia a
+eventos, aislamiento de respuestas tardías de Android, diagnóstico Garmin por
+estado y controles de CI. Sin cambios de cálculo, esquema, unidades ni interfaz
+visual; ver AUDITORIA_176_177.md. Pendientes CI del SHA, diagnóstico del
+trabajador real, pruebas físicas y observaciones de interfaz del titular.
+No se publica 1.0.0 ni se cierra la fase 177 sin esos controles.
