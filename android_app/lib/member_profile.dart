@@ -60,10 +60,10 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
       if(busy)const LinearProgressIndicator(),
       if(notice!=null)Text(notice!),
       if(profile!=null)...[
-        Center(child:ClipOval(child:SizedBox(width:96,height:96,child:photo==null||photoChanged
-          ?const ColoredBox(color:Color(0xffdcebe3),child:Icon(Icons.person,size:56))
+        Center(child:ClipOval(child:SizedBox(width:96,height:96,child:photo==null
+          ?ColoredBox(color:Theme.of(context).colorScheme.primaryContainer,child:const Icon(Icons.person,size:56))
           :Image.memory(photo!,fit:BoxFit.cover,errorBuilder:(context,error,stack)=>const Icon(Icons.person,size:56))))),
-        if(photoChanged&&photo!=null)const Center(child:Text('Foto seleccionada. Guarda para verla.')),
+        if(photoChanged&&photo!=null)const Center(child:Text('Vista previa · guarda para confirmar el cambio.')),
         Wrap(alignment:WrapAlignment.center,spacing:8,children:[
           OutlinedButton.icon(onPressed:busy?null:choose,icon:const Icon(Icons.photo_library_outlined),label:const Text('Elegir foto')),
           if(photo!=null)TextButton(onPressed:busy?null:()=>setState((){photo=null;photoChanged=true;}),child:const Text('Quitar foto')),
