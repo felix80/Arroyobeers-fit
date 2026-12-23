@@ -1,9 +1,65 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:ciclismo_ia/club_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ciclismo_ia/member_profile.dart';
 import 'package:ciclismo_ia/garmin_connection.dart';
 
+double contrast(Color a,Color b){
+ final x=a.computeLuminance(),y=b.computeLuminance();
+ return x>y?(x+.05)/(y+.05):(y+.05)/(x+.05);
+}
+
 void main(){
+ test('Temas del club: contraste de texto y controles en ambas variantes', (){
+   for(final brightness in Brightness.values){
+     final c=clubTheme(brightness:brightness).colorScheme;
+     expect(c.brightness,brightness);
+     for(final pair in [
+       [c.primary,c.surface], [c.onPrimary,c.primary], [c.onSurface,c.surface],
+       [c.onPrimaryContainer,c.primaryContainer], [c.secondary,c.surface],
+       [c.onSecondary,c.secondary], [c.onSecondaryContainer,c.secondaryContainer],
+     ]){
+       expect(contrast(pair[0],pair[1]),greaterThanOrEqualTo(4.5));
+     }
+   }
+ });
+ testWidgets('Foto seleccionada no se decodifica antes de validar en servidor', (tester) async{
+   const channel=MethodChannel('arroyobeers/external');
+   final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+   messenger.setMockMethodCallHandler(channel,(call)async=>Uint8List.fromList([1,2,3]));
+   addTearDown(()=>messenger.setMockMethodCallHandler(channel,null));
+   final calls=<Map<String,dynamic>>[];
+   await tester.pumpWidget(MaterialApp(home:MemberProfilePage(request:(path,method,body)async{
+     if(method=='PATCH')calls.add(body!);
+     return {'username':'rider','nickname':'','avatar':null};
+   })));
+   await tester.pumpAndSettle();
+   await tester.tap(find.text('Elegir foto'));
+   await tester.pumpAndSettle();
+   expect(find.text('Foto seleccionada. Guarda para validar y mostrar la imagen.'),findsOneWidget);
+   expect(find.byType(Image),findsNothing);
+   await tester.ensureVisible(find.text('Guardar perfil'));
+   await tester.pumpAndSettle();
+   await tester.tap(find.text('Guardar perfil'));
+   await tester.pumpAndSettle();
+   expect(calls,[{'nickname':'','avatar':'AQID'}]);
+   expect(tester.takeException(),isNull);
+ });
+ testWidgets('Perfil vuelve a cargar después de un error de red', (tester) async{
+   var attempts=0;
+   await tester.pumpWidget(MaterialApp(home:MemberProfilePage(request:(path,method,body)async{
+     if(++attempts==1)throw Exception('sin conexión');
+     return {'username':'rider','nickname':'','avatar':'!base64 inválido!'};
+   })));
+   await tester.pumpAndSettle();
+   await tester.tap(find.text('Reintentar'));
+   await tester.pumpAndSettle();
+   expect(find.text('Usuario de acceso: rider'),findsOneWidget);
+   expect(find.byType(Image),findsNothing);
+   expect(tester.takeException(),isNull);
+ });
  testWidgets('Apodo distinto del usuario de acceso', (tester) async{
    final calls=<Map<String,dynamic>>[];
    await tester.pumpWidget(MaterialApp(home:MemberProfilePage(request:(path,method,body)async{
