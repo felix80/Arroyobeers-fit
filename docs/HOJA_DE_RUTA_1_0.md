@@ -184,5 +184,10 @@ almacenamiento y estados de cola. Ensayo sintético con 20 usuarios, 8000
 actividades y cuatro ráfagas simultáneas vía un único Gunicorn y socket Unix
 privado. No se cambian trabajadores, puertos, credenciales, consentimientos,
 métodos científicos ni retención automática. Ver INFRAESTRUCTURA_166_175.md.
-Pendientes CI del SHA exacto, mediciones ARM en la Pi, instalación controlada y
-revisión de resultados. La estabilidad 176–180 sigue pendiente.
+CI del SHA exacto dd1ad2b8 superado (backend y Android). Ensayos ARM del
+23-12-2026: 80/80 peticiones, 800/800 actividades Garmin simuladas, sin
+repeticiones ni acceso a datos reales; análisis anual p95 10.037 s en
+ráfaga de veinte clientes. Mantener un trabajador y hardware actual en
+piloto; no extrapolar a producción del club. Pendientes instalación controlada,
+migración de índices, informe local y ensayo de restauración. La estabilidad
+176–180 sigue pendiente.
