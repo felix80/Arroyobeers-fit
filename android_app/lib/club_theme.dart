@@ -11,8 +11,12 @@ abstract final class ClubColours {
   static const ink = Color(0xff182c26);
 }
 
-ThemeData clubTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: ClubColours.forest).copyWith(
+ThemeData clubTheme({Brightness brightness = Brightness.light}) {
+  final dark = brightness == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: ClubColours.forest,
+    brightness: brightness,
+  ).copyWith(
     primary: ClubColours.forest,
     onPrimary: Colors.white,
     primaryContainer: const Color(0xffdcebe3),
@@ -21,14 +25,14 @@ ThemeData clubTheme() {
     onSecondary: Colors.white,
     secondaryContainer: const Color(0xffffebc1),
     onSecondaryContainer: const Color(0xff352300),
-    surface: Colors.white,
-    onSurface: ClubColours.ink,
-    outlineVariant: const Color(0xffdce4df),
+    surface: dark ? const Color(0xff10241f) : Colors.white,
+    onSurface: dark ? const Color(0xffedf5f0) : ClubColours.ink,
+    outlineVariant: dark ? const Color(0xff3d5149) : const Color(0xffdce4df),
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: ClubColours.paper,
+    scaffoldBackgroundColor: dark ? const Color(0xff081713) : ClubColours.paper,
     appBarTheme: const AppBarTheme(
       backgroundColor: ClubColours.deep,
       foregroundColor: Colors.white,
@@ -36,7 +40,7 @@ ThemeData clubTheme() {
       elevation: 0,
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: scheme.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: const EdgeInsets.symmetric(vertical: 5),
@@ -47,17 +51,19 @@ ThemeData clubTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: scheme.surface,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: scheme.surface,
       indicatorColor: scheme.primaryContainer,
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
         fontSize: 11,
         fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-        color: states.contains(WidgetState.selected) ? ClubColours.deep : const Color(0xff465950),
+        color: states.contains(WidgetState.selected)
+          ? scheme.onPrimaryContainer
+          : scheme.onSurfaceVariant,
       )),
     ),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
