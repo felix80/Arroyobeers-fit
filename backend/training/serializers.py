@@ -41,7 +41,7 @@ class ProfileSerializer(serializers.ModelSerializer):
 class ActivitySerializer(serializers.ModelSerializer):
     metrics=serializers.SerializerMethodField()
     effective_ftp=serializers.SerializerMethodField()
-    def get_effective_ftp(self,obj): return effective_ftp(obj)
+    def get_effective_ftp(self,obj): return effective_ftp(obj,self.context.get("ftp_history"))
     class Meta:
         model=Activity
         fields=["id","title","date","minutes","distance_km","elevation_m","normalized_power","ftp_at_activity","avg_hr","avg_power","avg_cadence","duration_seconds","started_at","source","metrics","effective_ftp"]
@@ -54,7 +54,7 @@ class ActivitySerializer(serializers.ModelSerializer):
             if changed:
                 raise serializers.ValidationError("Los datos medidos de una actividad FIT no se pueden modificar.")
         return attrs
-    def get_metrics(self,obj): return activity_metrics(obj)
+    def get_metrics(self,obj): return activity_metrics(obj,self.context.get("ftp_history"))
 
 class WorkoutSerializer(serializers.ModelSerializer):
     linked_activity = serializers.PrimaryKeyRelatedField(read_only=True)
@@ -78,8 +78,12 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model=Event
         fields=["id","title","date","distance_km","notes","joined","attendance"]
-    def get_joined(self,obj): return obj.participants.filter(pk=self.context["request"].user.pk).exists()
-    def get_attendance(self,obj): return obj.participants.count()
+    def get_joined(self,obj):
+        if hasattr(obj,"joined_for_user"):return obj.joined_for_user
+        return obj.participants.filter(pk=self.context["request"].user.pk).exists()
+    def get_attendance(self,obj):
+        if hasattr(obj,"attendance_count"):return obj.attendance_count
+        return obj.participants.count()
 
 class ReferenceSerializer(serializers.ModelSerializer):
     class Meta:

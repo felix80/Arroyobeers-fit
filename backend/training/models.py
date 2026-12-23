@@ -45,6 +45,7 @@ class Activity(models.Model):
     source = models.CharField(max_length=20,default="manual",choices=[("manual","Manual"),("demo","Demostración"),("fit","Archivo FIT"),("garmin","Garmin Connect")])
     class Meta:
         ordering = ["-date","-id"]
+        indexes = [models.Index(fields=["user","date","id"],name="activity_user_date_id_idx")]
         constraints = [
             models.UniqueConstraint(fields=["user","file_digest"],name="unique_user_fit_digest"),
             models.UniqueConstraint(fields=["user","garmin_activity_id"],name="unique_user_garmin_activity"),
@@ -65,6 +66,7 @@ class Workout(models.Model):
     feedback = models.TextField(blank=True, max_length=1000)
     class Meta:
         ordering = ["date","id"]
+        indexes = [models.Index(fields=["user","date","id"],name="workout_user_date_id_idx")]
 
 class Event(models.Model):
     title = models.CharField(max_length=150)

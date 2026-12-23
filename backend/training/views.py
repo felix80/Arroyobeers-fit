@@ -195,6 +195,19 @@ class Competitions(OwnedViewSet):
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
 
+    def get_queryset(self):
+        rows=super().get_queryset()
+        # Summaries can be large; neither activity list serializes them.
+        return rows.defer("power_summary","heart_rate_summary") if self.action=="list" else rows
+
+    def get_serializer_context(self):
+        context=super().get_serializer_context()
+        if self.action=="list":
+            # Account-scoped ordered history exactly matches effective_ftp's
+            # date lookup, including missing and explicit per-activity values.
+            context["ftp_history"]=list(FTPRecord.objects.filter(user=self.request.user).order_by("date"))
+        return context
+
     def list(self,request,*args,**kwargs):
         # New Android client reads bounded pages; old API consumers retain their list contract.
         if "offset" not in request.query_params:
@@ -267,7 +280,7 @@ class Workouts(OwnedViewSet):
         return super().destroy(request,*args,**kwargs)
 
     def get_queryset(self):
-        return super().get_queryset().select_related("linked_activity")
+        return super().get_queryset().select_related("linked_activity").defer("linked_activity__power_summary","linked_activity__heart_rate_summary")
 
     @action(detail=True,methods=["get"],url_path="link-candidates")
     def link_candidates(self,request,pk=None):
@@ -318,6 +331,15 @@ class Workouts(OwnedViewSet):
 class Events(viewsets.ReadOnlyModelViewSet):
     queryset=Event.objects.all()
     serializer_class=EventSerializer
+
+    def get_queryset(self):
+        rows=super().get_queryset()
+        if self.action=="list":
+            from django.db.models import Count, Exists, OuterRef
+            members=Event.participants.through.objects.filter(event_id=OuterRef("pk"),user_id=self.request.user.pk)
+            rows=rows.annotate(attendance_count=Count("participants"),joined_for_user=Exists(members))
+        return rows
+
     @action(detail=True,methods=["post"])
     def attendance(self,request,pk=None):
         e=self.get_object()
@@ -560,7 +582,7 @@ def training_calendar(request):
     except (KeyError,ValueError,TypeError):
         return Response({"detail":"Indica start y end ISO, hasta 42 días inclusive."},status=400)
     today=timezone.localdate()
-    workouts=list(Workout.objects.filter(user=request.user,date__range=(start,end)).select_related("linked_activity"))
+    workouts=list(Workout.objects.filter(user=request.user,date__range=(start,end)).select_related("linked_activity").defer("linked_activity__power_summary","linked_activity__heart_rate_summary"))
     activities=list(Activity.objects.filter(user=request.user,date__range=(start,end)).defer("power_summary","heart_rate_summary"))
     competitions=Competition.objects.filter(user=request.user,date__range=(start,end))
     blocks=SeasonBlock.objects.filter(user=request.user,start__lte=end,end__gte=start)
