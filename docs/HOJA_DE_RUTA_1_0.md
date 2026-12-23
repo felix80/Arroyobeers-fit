@@ -193,8 +193,9 @@ piloto; no extrapolar a producción del club. Instalación privada del SHA dd1ad
 salud local correcta, ambos índices presentes, copia única del esquema vigente
 verificada y ensayo de restauración temporal con revocación de sesiones en la
 copia, sin sustituir la BD activa. API y ambos temporizadores activos tras el
-corte. El diagnóstico de la cola devolvió available=false; se requiere aclarar
-la causa sin reconfigurar credenciales ni consentimientos. La comprobación de
+corte. El diagnóstico de la cola inicialmente devolvió available=false porque la
+comprobación omitió archivos de entorno presentes en las unidades instaladas.
+La causa se aclaró en 0.90.0 sin modificar credenciales ni consentimientos. La comprobación de
 servicios activos no prueba sincronización real. Véase INFRAESTRUCTURA_166_175.md.
 
 ## Tramo final 176–180: numeración y aceptación de 1.0
@@ -221,6 +222,12 @@ Fases 176–177 en revisión: cierre de variantes de rutas antiguas (sufijos de
 formato), pruebas de acceso/no acceso entre cuentas, entrada de asistencia a
 eventos, aislamiento de respuestas tardías de Android, diagnóstico Garmin por
 estado y controles de CI. Sin cambios de cálculo, esquema, unidades ni interfaz
-visual; ver AUDITORIA_176_177.md. Pendientes CI del SHA, diagnóstico del
-trabajador real, pruebas físicas y observaciones de interfaz del titular.
-No se publica 1.0.0 ni se cierra la fase 177 sin esos controles.
+visual; ver AUDITORIA_176_177.md. CI del SHA db900b93 completado (471 pruebas Django, 4 despliegue, Android y
+80/80 peticiones sintéticas). El titular confirma instalación del servidor
+0.90.0 el 23-12-2026, ambas configuraciones Garmin activas y cola ready,
+índices, copia y ensayo de restauración correctos, API y temporizadores
+originales activos. Cierre técnico del diagnóstico de infraestructura.
+Se inicia la revisión de interfaz 0.91–0.98 en espera de observaciones del
+titular; se mantiene pendiente la prueba física Android de las nuevas
+correcciones, junto a las puertas de aceptación restantes. No se publica
+1.0.0 ni se cierra la fase 177 sin aceptación de las correcciones de interfaz.

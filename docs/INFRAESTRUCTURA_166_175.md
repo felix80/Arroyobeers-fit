@@ -117,3 +117,12 @@ sin imprimir secretos, tocar el almacén, ejecutar sincronización forzada o
 cambiar consentimientos. La validación prospectiva, TLS real, copia
 externa cifrada y autorización de socios siguen pendientes. La revisión de
 interfaz solicitada por el titular se realizará en 0.9x antes de 1.0.
+
+
+Resolución en 0.90.0 (23-12-2026): la comprobación anterior no incorporaba
+todos los archivos de entorno de las unidades instaladas. Al usar la
+configuración efectiva, ambas unidades habilitan la función individual y
+la cola está disponible. El nuevo informe devuelve ready; no se modificaron
+credenciales ni se forzó ninguna sincronización. Cierre del diagnóstico de
+infraestructura para el piloto privado. Persiste la necesidad de comprobar
+el uso real del club, el TLS, la copia externa y la validación prospectiva.

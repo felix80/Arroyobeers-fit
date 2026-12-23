@@ -64,5 +64,26 @@ configuraciones drop-in; por tanto, ese diagnóstico no demuestra que la funció
 esté deshabilitada en el proceso real. No se recrean claves ni se modifican
 consentimientos. La comprobación previa a la 0.90.0 debe reproducir los
 EnvironmentFiles de cada unidad instalada, exigir lectura del almacén y de la
-cola, y abortar antes del corte si falla. La aceptación física y el piloto real
-siguen pendientes.
+cola, y abortar antes del corte si falla. La aceptación física del servidor se confirmó en el acta siguiente; la física de Android y el piloto real siguen pendientes.
+
+## Acta de instalación privada 0.90.0 (23-12-2026)
+
+El titular confirmó el SHA exacto db900b93 con Django check y migraciones
+vigentes, API local sana, ambos índices presentes y tres unidades originales
+activas al concluir. Reproduciendo todos los EnvironmentFiles instalados, API
+y trabajador comprobaron la función individual habilitada y la cola legible
+antes del corte. Tras la instalación, el informe devolvió diagnostic_state=ready,
+sin registros inválidos, huérfanos o trabajos pendientes en el instante medido.
+El falso unavailable anterior queda explicado por la comprobación incompleta
+del entorno. No se modificaron credenciales, consentimientos ni unidades;
+no se forzó sincronización real. La copia única vigente superó la restauración
+temporal, esquema exacto y revocación de sesiones únicamente en la copia, en
+1.549 s; se eliminó la copia temporal. Recursos puntuales: 585 MiB de RAM
+disponibles, 53.7 °C y más de 10 GB libres. No se sustituyó la base activa.
+
+La 0.90.0 sirve de base técnica para las observaciones de interfaz que debe
+facilitar el titular. El APK de esta candidata se compiló y pasó pruebas
+automatizadas, pero no se ha confirmado su instalación física; se puede
+agrupar esa verificación con el próximo APK de revisión de interfaz. No se
+publica 1.0, ni se afirma eficacia clínica/fisiológica, auditoría independiente
+completa o autorización para producción del club.
