@@ -43,11 +43,18 @@ class PerformancePanel extends StatelessWidget {
     final calendar=List<Map>.from(data['calendar']??[]);
     final classified=(data['classified_samples']??0) as num;
     final colors=Theme.of(context).colorScheme;
+    final dark=colors.brightness==Brightness.dark;
+    final blue=dark?const Color(0xff8bcdf3):const Color(0xff185e91);
+    final orange=dark?const Color(0xffffb66e):const Color(0xff9c4c0b);
+    final green=dark?const Color(0xff9ed7bd):const Color(0xff17604e);
+    final red=dark?const Color(0xffffaaa5):const Color(0xff9c3834);
     final hr=data['heart_rate']??{};
     final comparison=data['plan_comparison']??{};
     final hrClassified=(hr['classified_seconds']??0) as num;
     const zoneNames=['Recuperación','Resistencia','Tempo','Umbral','VO₂ máx.','Anaeróbica','Neuromuscular'];
-    const zoneColors=[Color(0xff87949b),Color(0xff4285b8),Color(0xff2e8962),Color(0xffba972c),Color(0xffdc823c),Color(0xffca5550),Color(0xff8953b3)];
+    final zoneColors=dark
+      ?[const Color(0xffb5c1c7),blue,green,const Color(0xffffce7b),orange,red,const Color(0xffd5b9ff)]
+      :[const Color(0xff56666e),blue,green,const Color(0xff806000),orange,red,const Color(0xff71429a)];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       TextButton.icon(onPressed:onBack,icon:const Icon(Icons.arrow_back),label:const Text('Inicio')),
       Text('Rendimiento',style:Theme.of(context).textTheme.headlineMedium),
@@ -68,8 +75,8 @@ class PerformancePanel extends StatelessWidget {
         const Text('Estimación parcial desde cero, solo con actividades registradas. TSB al inicio del día.'),
         if(trend.any((x)=>x['ctl']!=null))...[
           const SizedBox(height:12),
-          SizedBox(height:144,width:double.infinity,child:CustomPaint(painter:SeriesPainter(trend,['ctl','atl','tsb'],const [Color(0xff2277ae),Color(0xffd77b32),Color(0xff26835c)],colors.outline))),
-          const Row(children:[Expanded(child:Text('CTL',style:TextStyle(color:Color(0xff2277ae)))),Expanded(child:Text('ATL',style:TextStyle(color:Color(0xffd77b32)))),Expanded(child:Text('TSB',style:TextStyle(color:Color(0xff26835c))))]),
+          SizedBox(height:144,width:double.infinity,child:CustomPaint(painter:SeriesPainter(trend,['ctl','atl','tsb'],[blue,orange,green],colors.outline))),
+          Row(children:[Expanded(child:Text('CTL',style:TextStyle(color:blue))),Expanded(child:Text('ATL',style:TextStyle(color:orange))),Expanded(child:Text('TSB',style:TextStyle(color:green)))]),
           Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(display(trend.first['date'])),Text(display(trend.last['date']))]),
         ]else const Text('Sin historial suficiente para mostrar la carga.'),
       ]),
@@ -77,7 +84,7 @@ class PerformancePanel extends StatelessWidget {
       section('Curva de potencia máxima',[
         const Text('Mejor potencia media continua observada para cada duración; eje de duración logarítmico. Las marcas no equivalen a un test máximo.'),
         if(curve.every((x)=>x['watts']==null&&x['previous_watts']==null))const Text('Sin tramos de potencia válidos todavía.'),
-        if(curve.any((x)=>x['watts']!=null||x['previous_watts']!=null))SizedBox(height:140,width:double.infinity,child:CustomPaint(painter:SeriesPainter(curve,['watts','previous_watts'],const [Color(0xff26835c),Color(0xffcf843b)],colors.outline,xKey:'seconds',logX:true))),
+        if(curve.any((x)=>x['watts']!=null||x['previous_watts']!=null))SizedBox(height:140,width:double.infinity,child:CustomPaint(painter:SeriesPainter(curve,['watts','previous_watts'],[green,orange],colors.outline,xKey:'seconds',logX:true))),
         const Text('Verde: periodo actual · naranja: anterior (si disponible)'),
         const Row(children:[Expanded(child:Text('Duración')),Expanded(child:Text('Actual (W)',textAlign:TextAlign.end)),Expanded(child:Text('Anterior (W)',textAlign:TextAlign.end))]),
         for(final point in curve) Row(children:[
@@ -112,7 +119,7 @@ class PerformancePanel extends StatelessWidget {
       ]),
       section('Historial de FTP',[
         const Text('Registra el FTP real y su fecha de vigencia. No se aplica el FTP actual a fechas anteriores sin confirmación.'),
-        if(history.isNotEmpty)SizedBox(height:130,width:double.infinity,child:CustomPaint(painter:SeriesPainter(history,['watts'],const [Color(0xff26835c)],colors.outline,xKey:'date',step:true))),
+        if(history.isNotEmpty)SizedBox(height:130,width:double.infinity,child:CustomPaint(painter:SeriesPainter(history,['watts'],[green],colors.outline,xKey:'date',step:true))),
         for(final item in history.reversed) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${item['watts']} W'),trailing:Text(display(item['date']))),
         OutlinedButton.icon(onPressed:onFtp,icon:const Icon(Icons.add),label:const Text('Registrar FTP histórico')),
       ]),
@@ -120,9 +127,9 @@ class PerformancePanel extends StatelessWidget {
         if(records.isEmpty)const Text('Sin actividades en este intervalo.'),
         if(records.any((x)=>x['avg_power']!=null||x['avg_hr']!=null))...[
           const Text('Potencia media (W) por sesión'),
-          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_power'],const [Color(0xff2277ae)],colors.outline,xKey:'date',connect:false))),
+          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_power'],[blue],colors.outline,xKey:'date',connect:false))),
           const Text('Frecuencia cardíaca media (ppm) por sesión'),
-          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_hr'],const [Color(0xffca5550)],colors.outline,xKey:'date',connect:false))),
+          SizedBox(height:112,width:double.infinity,child:CustomPaint(painter:SeriesPainter(records,['avg_hr'],[red],colors.outline,xKey:'date',connect:false))),
         ],
         for(final a in records.reversed.take(20)) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(display(a['title'])),
           subtitle:Text('${a['date']} · ${display(a['avg_power'])} W · ${display(a['avg_hr'])} ppm\nNP ${display(a['normalized_power'])} W · IF ${display(a['if'])} · TSS ${display(a['tss'])}')),

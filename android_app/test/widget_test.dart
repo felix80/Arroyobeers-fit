@@ -23,7 +23,10 @@ void main(){
   expect(find.text('Tu club, tus datos'),findsOneWidget);
   expect(find.text('Entrar'),findsOneWidget);
  });
- testWidgets('Demostración offline, navegación y salida', (tester) async {
+ for(final brightness in Brightness.values){
+ testWidgets('Demostración offline, navegación y salida: $brightness', (tester) async {
+  tester.binding.platformDispatcher.platformBrightnessTestValue=brightness;
+  addTearDown(tester.binding.platformDispatcher.clearPlatformBrightnessTestValue);
   tester.view.physicalSize=const Size(390,844);
   tester.view.devicePixelRatio=1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -37,6 +40,7 @@ void main(){
   expect(find.text('Hola, Ciclista demo'),findsOneWidget);
   expect(find.text('Próxima sesión'),findsOneWidget);
   expect(find.text('Ver calendario'),findsOneWidget);
+  expect(Theme.of(tester.element(find.byType(NavigationBar))).brightness,brightness);
   final nav=tester.widget<NavigationBar>(find.byType(NavigationBar));
   expect(nav.destinations.cast<NavigationDestination>().map((d)=>d.label).toList(),
     ['Inicio','Entrenador','Actividad','Calendario','Club']);
@@ -105,4 +109,5 @@ void main(){
   await tester.pumpAndSettle();
   expect(find.text('Entrar'),findsOneWidget);
  });
+ }
 }

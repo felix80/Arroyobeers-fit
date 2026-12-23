@@ -240,7 +240,7 @@ class _ClubHomeState extends State<ClubHome> {
   Widget field(TextEditingController c,String label,{bool secret=false})=>TextField(controller:c,obscureText:secret,autocorrect:!secret,decoration:InputDecoration(labelText:label));
   Widget metricTile(String label,String value,String caption,IconData icon)=>Card(child:Padding(
     padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Icon(icon,color:ClubColours.green,size:20),const SizedBox(height:8),
+      Icon(icon,color:Theme.of(context).colorScheme.primary,size:20),const SizedBox(height:8),
       Text(label,style:Theme.of(context).textTheme.labelLarge),
       Text(value,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
       Text(caption,style:Theme.of(context).textTheme.bodySmall),

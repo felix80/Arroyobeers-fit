@@ -1,7 +1,9 @@
-# Arroyobeers-fit — v0.2.0, desarrollo
-Plataforma experimental para un club ciclista (aproximadamente 20 socios), con aplicación Android Flutter, backend Django y una base de conocimiento científica revisable.
+# Arroyobeers-fit — 0.50.0, candidata de interfaz
+Plataforma experimental para un club ciclista (aproximadamente 20 socios), con aplicación Android Flutter, backend Django y motor científico local supervisado.
 
-**Estado:** demostración local, no producción. No se conecta a Garmin ni a ChatGPT todavía; no simula que estas integraciones estén activas. No usar con datos de socios hasta validar autorización, seguridad, privacidad y rendimiento. La v0.1.1 está compilada y validada por el titular en Android; la v0.2.0 añade la importación manual de archivos FIT y queda pendiente de validación física. El workflow de CI prepara, analiza, prueba y compila el APK de depuración al subirlo a GitHub.
+**Estado actual:** piloto privado, no producción para el club. La integración Garmin individual y el motor local están desarrollados; la validación real, las autorizaciones de los demás socios y las pruebas de infraestructura permanecen pendientes. Esta candidata conserva el motor 0.40.0 y sus límites científicos, sin modificar consentimientos, Garmin o el calendario automáticamente. Consulte la [hoja de ruta aprobada](docs/HOJA_DE_RUTA_1_0.md), los [criterios de interfaz y verificación física](docs/INTERFAZ_156_165.md) y el [protocolo de instalación](docs/INSTALACION_MOTOR_CIENTIFICO.md).
+  
+El contenido que sigue conserva el historial cronológico de versiones previas; sus estados y procedimientos antiguos no sustituyen las instrucciones de la candidata actual. No usar datos de otros socios hasta validar autorización, seguridad, privacidad y rendimiento.
 
 ## Probar el backend en Windows
 Con Python 3.12 y PowerShell:

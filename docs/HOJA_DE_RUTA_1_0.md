@@ -154,15 +154,14 @@ automática. Ver MOTOR_VALIDACION_146_155.md. Siguientes fases 156–165:
 experiencia de usuario; en paralelo permanecen pendientes los pilotos y
 la validación externa en personas reales.
 
-## Estado 0.50.0 en desarrollo
+## Estado 0.50.0 — candidata de interfaz
 
-Fases 156–165 iniciadas sobre una rama dedicada de interfaz. La estructura principal
-se consolida en Inicio, Entrenador, Actividad, Calendario y Club, manteniendo las
-opciones personales en el menú de cuenta. La identidad visual existente se conserva
-sin presentar el emblema provisional como logotipo oficial. Se añade tema oscuro
-adaptado al sistema y se revisa el perfil de socio, incluido el aviso de selección y reintento de carga. Por seguridad, la
-foto local se muestra solo después de validarla y normalizarla en el servidor.
-Se revisa el contraste de los colores claros y oscuros y se actualiza el manual.
-Las funciones existentes de Garmin, desafíos
-y rendimiento se reutilizan y se validarán como parte del bloque en lugar de
-duplicarlas. El cierre 0.50 requiere CI completo y comprobación visual en Android.
+Fases 156–165 abordadas técnicamente en rama dedicada. Se conserva la estructura
+Inicio, Entrenador, Actividad, Calendario y Club, el menú de cuenta, las funciones
+existentes y la identidad visual provisional. Tema claro/oscuro del sistema,
+contraste de controles y gráficos, perfil privado con foto validada en servidor,
+integración Garmin y desafíos sin cambios en autorización ni privacidad, y manual
+actualizado. Se prueban navegación offline en ambos temas y regresiones de perfil,
+Garmin, retos y rendimiento. Sin migraciones ni requisitos nuevos. Ver
+INTERFAZ_156_165.md. La candidata requiere CI de su commit exacto y prueba física
+en Android; no se declara cerrada ni se adelanta la infraestructura 166–175.
