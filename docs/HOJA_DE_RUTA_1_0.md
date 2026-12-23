@@ -160,7 +160,9 @@ Fases 156–165 iniciadas sobre una rama dedicada de interfaz. La estructura pri
 se consolida en Inicio, Entrenador, Actividad, Calendario y Club, manteniendo las
 opciones personales en el menú de cuenta. La identidad visual existente se conserva
 sin presentar el emblema provisional como logotipo oficial. Se añade tema oscuro
-adaptado al sistema y se revisa el perfil de socio, incluida la vista previa local
-de la fotografía antes de guardarla. Las funciones existentes de Garmin, desafíos
+adaptado al sistema y se revisa el perfil de socio, incluido el aviso de selección y reintento de carga. Por seguridad, la
+foto local se muestra solo después de validarla y normalizarla en el servidor.
+Se revisa el contraste de los colores claros y oscuros y se actualiza el manual.
+Las funciones existentes de Garmin, desafíos
 y rendimiento se reutilizan y se validarán como parte del bloque en lugar de
 duplicarlas. El cierre 0.50 requiere CI completo y comprobación visual en Android.
