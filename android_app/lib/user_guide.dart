@@ -12,9 +12,10 @@ const guideSections=<GuideSection>[
     'En la pantalla de acceso comprueba el servidor HTTPS, introduce tu usuario y contraseña del club y pulsa Entrar. El administrador debe haber creado tu cuenta.',
     'Mantener sesión iniciada guarda un token cifrado, no tu contraseña. Si caduca, tendrás que entrar otra vez. Cerrar sesión revoca el token.',
     'Puedes probar la demostración sin conexión: sus datos son ficticios y no se guardan cambios.',
+    'La aplicación sigue el tema claro u oscuro de Android. Las pestañas son Inicio, Entrenador, Actividad, Calendario y Club. El menú Mi cuenta reúne las opciones personales.',
   ]),
   GuideSection('Configurar mi perfil',Icons.person_outline,[
-    'Mi cuenta → Mi perfil: elige una foto JPEG, PNG o WebP (hasta 4 MB y 20 megapíxeles) y escribe tu apodo, de hasta 32 caracteres. Pulsa Guardar perfil. Puedes quitar la foto o borrar el apodo. Tu usuario de acceso no cambia. La foto se reduce y se elimina su metadata; en esta versión es privada. Las copias anteriores pueden conservarse en las copias de seguridad.',
+    'Mi cuenta → Mi perfil: elige una foto JPEG, PNG o WebP (hasta 4 MB y 20 megapíxeles) y escribe tu apodo, de hasta 32 caracteres. Pulsa Guardar perfil para validar la foto y verla. Puedes quitar la foto o borrar el apodo. Tu usuario de acceso no cambia. La foto se reduce y se elimina su metadata; en esta versión es privada. Las copias anteriores pueden conservarse en las copias de seguridad.',
     'Menú Mi cuenta (arriba a la derecha) → Configurar usuario. Indica tu experiencia, objetivos, horas semanales, días de descanso, tiempo disponible por día y sensores que realmente utilizas.',
     'En el mismo menú puedes cambiar tu contraseña o cerrar sesión. Al cambiarla, se revocan las sesiones y debes volver a entrar.',
     'Si conoces tu FTP y sus fechas de vigencia, regístralos en Inicio → Ver rendimiento → Registrar FTP histórico. El FTP de perfil no rellena automáticamente el pasado.',
@@ -108,7 +109,7 @@ class UserGuide extends StatelessWidget {
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text('Arroyobeers-fit',style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:8),
-      const Text('Guía de uso · v0.26.1\nAbre la sección que necesites. Disponible sin conexión.'),
+      const Text('Abre la sección que necesites. Disponible sin conexión.'),
       const SizedBox(height:12),
       for(final section in guideSections)
         Card(child:ExpansionTile(
