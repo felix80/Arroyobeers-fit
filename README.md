@@ -1,7 +1,7 @@
-# Arroyobeers-fit — 0.50.0, candidata de interfaz
+# Arroyobeers-fit — 0.60.0, candidata de infraestructura
 Plataforma experimental para un club ciclista (aproximadamente 20 socios), con aplicación Android Flutter, backend Django y motor científico local supervisado.
 
-**Estado actual:** piloto privado, no producción para el club. La integración Garmin individual y el motor local están desarrollados; la validación real, las autorizaciones de los demás socios y las pruebas de infraestructura permanecen pendientes. Esta candidata conserva el motor 0.40.0 y sus límites científicos, sin modificar consentimientos, Garmin o el calendario automáticamente. Consulte la [hoja de ruta aprobada](docs/HOJA_DE_RUTA_1_0.md), los [criterios de interfaz y verificación física](docs/INTERFAZ_156_165.md) y el [protocolo de instalación](docs/INSTALACION_MOTOR_CIENTIFICO.md).
+**Estado actual:** piloto privado, no producción para el club. La integración Garmin individual y el motor local están desarrollados; la validación real, las autorizaciones de los demás socios y las pruebas de infraestructura permanecen pendientes. Esta candidata conserva los cálculos del motor y sus límites científicos, sin modificar consentimientos ni el calendario automáticamente. Añade consultas agrupadas, índices, monitorización local y ensayos sintéticos aislados; la capacidad física de la Raspberry sigue pendiente de medición. Consulte la [hoja de ruta aprobada](docs/HOJA_DE_RUTA_1_0.md), los [criterios de interfaz y verificación física](docs/INTERFAZ_156_165.md) los [criterios de infraestructura](docs/INFRAESTRUCTURA_166_175.md) y el [protocolo de instalación](docs/INSTALACION_MOTOR_CIENTIFICO.md).
   
 El contenido que sigue conserva el historial cronológico de versiones previas; sus estados y procedimientos antiguos no sustituyen las instrucciones de la candidata actual. No usar datos de otros socios hasta validar autorización, seguridad, privacidad y rendimiento.
 

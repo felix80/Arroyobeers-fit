@@ -155,3 +155,28 @@ sudo systemctl enable --now arroyobeers-garmin.path arroyobeers-garmin.timer
 ```
 
 El servicio tiene un tiempo máximo de ejecución de 12 horas; una interrupción conserva lo importado. Las unidades usan el usuario felix y el directorio privado ya existente. Si se restaura o actualiza la base, detener también la unidad path antes de esperar que termine la sincronización. No borrar archivos de bloqueo mientras haya un servicio activo.
+
+## 0.60.0: diagnóstico y ensayo de recuperación
+
+En el entorno privado de producción:
+
+```bash
+.venv/bin/python manage.py audit_infrastructure
+.venv/bin/python manage.py audit_infrastructure --verify-restore
+```
+
+El segundo ensayo genera una copia temporal de la última automática, comprueba
+integridad, claves foráneas, esquema exacto y ausencia de tokens/sesiones
+tras revocarlos en la copia. Retira su directorio temporal al acabar.
+No restaura la base activa ni modifica los consentimientos. Una copia de
+0.50.0 no es una copia de esquema 0.60.0: crear una automática nueva tras
+verificar la migración 0023. Aplicar una restauración sigue requiriendo
+procedimiento offline y confirmación; también rechaza migraciones desconocidas.
+La retención de una sola copia automática continúa. No es una copia cifrada
+externa, no incluye claves/archivos privados ni garantiza restauración tras
+pérdida de toda la microSD.
+
+El nuevo diagnóstico no publica identificadores ni credenciales, y las colas
+son estados observados, no garantía de que un trabajo marcado running esté
+ejecutándose. No se cambia configuración de Caddy, Gunicorn ni del router.
+Ensayos de carga aislados y límites en INFRAESTRUCTURA_166_175.md.

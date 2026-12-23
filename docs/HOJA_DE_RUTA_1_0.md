@@ -172,3 +172,17 @@ versión y salud local; tres unidades activas). El titular confirma instalación
 prueba de Android y aplaza las mejoras adicionales de interfaz/uso hasta después
 de 1.0; comprobación general, sin certificación visual por cada dispositivo.
 Cierre de entrega 0.50.0. Siguiente bloque: infraestructura 166–175.
+
+## Estado 0.60.0 — candidata de infraestructura
+
+Fases 166–175 abordadas técnicamente en rama dedicada: reducir consultas por
+actividad y evento, índices de usuario/fecha/ID (migración aditiva 0023),
+búsqueda agrupada de propietarios de cola sin relajar los bloqueos, protección
+de respuestas de rechazo, verificación de esquema exacto de restauración y
+ensayo temporal de copia sin sustituir la base. Informe local de recursos,
+almacenamiento y estados de cola. Ensayo sintético con 20 usuarios, 8000
+actividades y cuatro ráfagas simultáneas vía un único Gunicorn y socket Unix
+privado. No se cambian trabajadores, puertos, credenciales, consentimientos,
+métodos científicos ni retención automática. Ver INFRAESTRUCTURA_166_175.md.
+Pendientes CI del SHA exacto, mediciones ARM en la Pi, instalación controlada y
+revisión de resultados. La estabilidad 176–180 sigue pendiente.
