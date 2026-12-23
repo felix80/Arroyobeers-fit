@@ -20,7 +20,7 @@ Cada entrega actualiza el manual y conserva datos y funcionalidades.
 | Validación | 0.40 | 146-155 | Evidencia, matemáticas, evaluación temporal, simulación, comparación, piloto individual/club, errores, seguridad, revisión externa |
 | Interfaz | 0.50 | 156-165 | Identidad del club, organización clara, modo oscuro, perfiles, integración, retos, rendimiento y manual |
 | Infraestructura | 0.60 | 166-175 | Rendimiento, colas, concurrencia, seguridad, almacenamiento, restauración, monitorización y hardware medido |
-| Estable | 1.0 | 176-180 | Auditoría integral, correcciones, candidata, documentación y publicación |
+| Estable | 0.90–0.99 → 1.0 | 176-180 | Auditoría integral, correcciones de interfaz y uso del titular, candidata, documentación y publicación tras aceptación |
 
 ## Primer bloque
 
@@ -169,8 +169,9 @@ Garmin, retos y rendimiento. Sin migraciones ni requisitos nuevos. Ver
 INTERFAZ_156_165.md. CI del commit de la candidata 91ec87b2 completado; instalación
 en Raspberry confirmada por el titular el 23-12-2026 (copia, verificación Django,
 versión y salud local; tres unidades activas). El titular confirma instalación y
-prueba de Android y aplaza las mejoras adicionales de interfaz/uso hasta después
-de 1.0; comprobación general, sin certificación visual por cada dispositivo.
+prueba de Android; comprobación general, sin certificación visual por cada dispositivo.
+Por decisión posterior del titular, las mejoras adicionales de interfaz/uso se
+incorporarán antes de publicar 1.0, reservando versiones 0.9x.
 Cierre de entrega 0.50.0. Siguiente bloque: infraestructura 166–175.
 
 ## Estado 0.60.0 — candidata de infraestructura
@@ -188,6 +189,28 @@ CI del SHA exacto dd1ad2b8 superado (backend y Android). Ensayos ARM del
 23-12-2026: 80/80 peticiones, 800/800 actividades Garmin simuladas, sin
 repeticiones ni acceso a datos reales; análisis anual p95 10.037 s en
 ráfaga de veinte clientes. Mantener un trabajador y hardware actual en
-piloto; no extrapolar a producción del club. Pendientes instalación controlada,
-migración de índices, informe local y ensayo de restauración. La estabilidad
-176–180 sigue pendiente.
+piloto; no extrapolar a producción del club. Instalación privada del SHA dd1ad2b8 confirmada el 23-12-2026: 0.60.0,
+salud local correcta, ambos índices presentes, copia única del esquema vigente
+verificada y ensayo de restauración temporal con revocación de sesiones en la
+copia, sin sustituir la BD activa. API y ambos temporizadores activos tras el
+corte. El diagnóstico de la cola devolvió available=false; se requiere aclarar
+la causa sin reconfigurar credenciales ni consentimientos. La comprobación de
+servicios activos no prueba sincronización real. Véase INFRAESTRUCTURA_166_175.md.
+
+## Tramo final 176–180: numeración y aceptación de 1.0
+
+Decisión del titular de 23-12-2026: 1.0 debe incluir su revisión de interfaz y
+facilidad de uso. Se conservan las cinco fases y sus objetivos, con versiones
+intermedias por debajo de 1.0:
+
+- 0.90.x: auditoría integral y corrección de defectos técnicos (176–177).
+- 0.91–0.98: incorporar y verificar las observaciones de interfaz y uso del
+  titular, como parte de las correcciones de fase 177; usar solo las versiones
+  que hagan falta, sin forzar entregas ni cambios de alcance.
+- 0.99.x: candidata a 1.0, comprobaciones integrales y documentación (178–179).
+- 1.0.0: publicación (180) únicamente tras aprobación del titular de la interfaz,
+  pruebas de regresión, instalación controlada y aceptación de la candidata.
+
+No se adelanta una etiqueta o publicación 1.0. La estabilidad técnica no
+certifica el piloto prospectivo, eficacia fisiológica ni autorización del club;
+esas condiciones mantienen sus requisitos independientes.
