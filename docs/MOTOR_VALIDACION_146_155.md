@@ -130,3 +130,20 @@ correcciones. No se presenta la validación externa como realizada.
 Pendientes: pilotos reales consentidos, pruebas físicas Garmin, revisión
 de contexto y medición, versión prospectiva sucesora y comparación
 prospectiva frente a controles. No se modifican consentimientos.
+
+## Reproducción en Raspberry Pi — 23-12-2026
+
+El titular comunicó una ejecución correcta del comando de auditoría con el
+commit instalado 91ec87b2 (versión de aplicación 0.50.0). La suite sintética v1
+completó 236 controles: 59 matemáticos de actividad, 156 longitudinales,
+10 temporales y de consentimiento, 6 de planificación y 5 prospectivos.
+Los 16 escenarios incluyen 4 estimaciones habilitadas (dos de señal y dos
+de disponibilidad retrasada bajo el protocolo) y 12 abstenciones (ruido,
+constante, serie corta, ausencias, cambios de contexto y de régimen).
+Ambos escenarios de cambio de régimen permanecen bloqueados.
+Tiempo total comunicado de la orden, incluida consulta de metadatos: 10,94 s;
+no mide latencia HTTP, concurrencia ni capacidad del servidor para un club.
+La auditoría declara que no ajustó un modelo real, no inició piloto, no exportó
+valores privados, no modificó registros ni pidió datos de red; no certifica
+validación fisiológica ni revisión externa. No se incluyen los recuentos
+personales de disponibilidad en el repositorio público.

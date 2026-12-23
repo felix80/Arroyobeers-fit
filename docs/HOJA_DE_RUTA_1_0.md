@@ -152,7 +152,10 @@ del piloto individual/club, criterios de error, abstenciones y revisión
 externa. No equivalen a validación fisiológica, eficacia o decisión
 automática. Ver MOTOR_VALIDACION_146_155.md. Siguientes fases 156–165:
 experiencia de usuario; en paralelo permanecen pendientes los pilotos y
-la validación externa en personas reales.
+la validación externa en personas reales. Reproducción de la auditoría en
+Raspberry con 0.50.0 confirmada el 23-12-2026: 236 controles y 16 escenarios
+sintéticos, sin ajuste de modelo real ni escritura. Resultados privados de
+la disponibilidad individual no publicados (ver MOTOR_VALIDACION_146_155.md).
 
 ## Estado 0.50.0 — candidata de interfaz
 
