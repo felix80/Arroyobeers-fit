@@ -153,3 +153,14 @@ externa. No equivalen a validación fisiológica, eficacia o decisión
 automática. Ver MOTOR_VALIDACION_146_155.md. Siguientes fases 156–165:
 experiencia de usuario; en paralelo permanecen pendientes los pilotos y
 la validación externa en personas reales.
+
+## Estado 0.50.0 en desarrollo
+
+Fases 156–165 iniciadas sobre una rama dedicada de interfaz. La estructura principal
+se consolida en Inicio, Entrenador, Actividad, Calendario y Club, manteniendo las
+opciones personales en el menú de cuenta. La identidad visual existente se conserva
+sin presentar el emblema provisional como logotipo oficial. Se añade tema oscuro
+adaptado al sistema y se revisa el perfil de socio, incluida la vista previa local
+de la fotografía antes de guardarla. Las funciones existentes de Garmin, desafíos
+y rendimiento se reutilizan y se validarán como parte del bloque en lugar de
+duplicarlas. El cierre 0.50 requiere CI completo y comprobación visual en Android.
