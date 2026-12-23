@@ -125,3 +125,18 @@ aditiva 0022. No es un modelo de tiempo de carrera validado, no prescribe ritmos
 ni nutrición, no estima el efecto de un entrenamiento y no altera el calendario.
 Ver MOTOR_COMPETICION_131_138.md. Faltan ensayos de campo con recorridos reales;
 siguiente bloque: Garmin 139–145.
+
+## Estado 0.39.0
+
+Fases 139–145 abordadas técnicamente: enumeración incremental con solapamiento
+de 14 días ampliable desde la última enumeración completada (máximo 365,
+no es calendario verificado); reintento diferido y acotado ante errores
+transitorios; consultas por página de IDs existentes; revisión manual de
+enlaces de calendario y candidatos de sensores desde evidencia cifrada ya
+calculada; control de integridad del FIT exportado en Android. Sin migración.
+La Training API se mantiene fuera del piloto hasta disponer de autorización
+formal y contrato de envío; no se usan endpoints de escritura no documentados.
+No se descargan series históricas faltantes automáticamente. Véase
+MOTOR_GARMIN_139_145.md. Pendientes interoperabilidad física, reintento con Garmin
+real, prueba individual de dispositivos y autorización de integración del club.
+Siguiente bloque: validación 146–155.

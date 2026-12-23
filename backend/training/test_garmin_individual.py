@@ -376,3 +376,69 @@ class GarminIndividualIntegration(TestCase):
             health.unlink()
             with self.assertRaises(CommandError):call_command("prepare_garmin_individual","--initialize")
             self.assertFalse(health.exists())
+
+    def test_durable_transient_retry_and_owner_generation(self):
+        from .garmin_personal import GarminTransientError
+        self.enqueue();jobs.run_pending();self.history("post")
+        self.search.side_effect=GarminHTTPError(429,900)
+        t=timezone.now()
+        with patch("training.garmin_individual.timezone.now",return_value=t):
+            self.assertEqual(jobs.run_pending(),{"queued":1})
+            self.assertIn("retry_at",self.history().json())
+            self.assertEqual(self.history().json()["status"],"queued")
+            self.search.assert_called_once()
+            self.assertEqual(jobs.run_pending(),{})
+        with patch("training.garmin_individual.timezone.now",return_value=t+timedelta(seconds=899)):
+            self.assertEqual(jobs.run_pending(),{})
+        with patch("training.garmin_individual.timezone.now",return_value=t+timedelta(seconds=901)):
+            self.search.side_effect=lambda *args:[]
+            self.assertEqual(jobs.run_pending(),{"completed":1})
+        self.assertEqual(self.search.call_count,2)
+        self.assertNotIn("retry_at",self.history().json())
+        self.history("post")
+        self.search.side_effect=GarminTransientError("private diagnostic")
+        with patch("training.garmin_individual.timezone.now",return_value=t+timedelta(minutes=20)):
+            self.assertEqual(jobs.run_pending(),{"queued":1})
+            self.assertNotIn("private diagnostic",str(self.history().json()))
+            self.connection("delete",{"confirm":True})
+        self.assertEqual(jobs.run_pending(),{})
+
+    def test_retry_limit_and_auth_rejection(self):
+        self.enqueue();jobs.run_pending();self.history("post")
+        self.search.side_effect=GarminHTTPError(503)
+        t=timezone.now()
+        for i,seconds in enumerate((0,121,722,2523)):
+            with patch("training.garmin_individual.timezone.now",return_value=t+timedelta(seconds=seconds)):
+                self.assertEqual(jobs.run_pending(),{"queued" if i<3 else "partial":1})
+        self.assertEqual(self.search.call_count,4)
+        self.assertEqual(jobs.run_pending(),{})
+
+    def test_incremental_watermark_expands_and_is_generation_bound(self):
+        from . import garmin_incremental as inc,garmin_individual_preferences as prefs
+        self.enqueue();jobs.run_pending()
+        root,key=vault.storage();generation=vault.own_row(root,key,self.a)["generation"]
+        today=timezone.localdate()
+        inc.mark(root,key,self.a,generation,today-timedelta(days=20))
+        self.assertEqual(inc.recent_days(root,key,self.a,generation,today),(34,False))
+        self.assertEqual(inc.recent_days(root,key,self.a,"0"*64,today),(14,False))
+        prefs.set_scope(self.a,"periodic",True,confirmed=True)
+        self.assertEqual(jobs.enqueue_due()["periodic_queued"],1)
+        self.search.side_effect=lambda *args:[]
+        self.assertEqual(jobs.run_pending(),{"completed":1})
+        self.assertEqual(self.search.call_args.args[1],today-timedelta(days=33))
+        self.assertEqual(inc.read(root,key,self.a,generation),today)
+        inc.mark(root,key,self.a,generation,today-timedelta(days=400))
+        self.assertEqual(inc.recent_days(root,key,self.a,generation,today),(365,True))
+        self.history("post")
+        self.assertEqual(jobs.run_pending(),{"completed":1})
+        self.assertEqual(inc.read(root,key,self.a,generation),today)
+
+    def test_incremental_counts_across_turns(self):
+        self.enqueue();jobs.run_pending();self.history("post")
+        self.search.side_effect=lambda c,s,e,o,l:[{"activityId":i} for i in (1,2,3)][o:o+l]
+        self.download.side_effect=lambda c,i:sample_fit(seconds=3600+int(i))
+        with patch("training.garmin_individual.DOWNLOADS_PER_TURN",2):
+            self.assertEqual(jobs.run_pending(),{"queued":1})
+            self.assertEqual(jobs.run_pending(),{"completed":1})
+        self.assertEqual(self.history().json()["counts"]["imported"],3)
+        self.assertEqual(self.download.call_count,3)

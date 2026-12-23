@@ -26,6 +26,8 @@ const guideSections=<GuideSection>[
     'En Conexión Garmin, Sincronización automática y Archivar series FIT son dos autorizaciones voluntarias e independientes. Activa la segunda antes de solicitar una actualización si quieres usar las nuevas descargas para análisis detallado y retos por tiempo. El historial ya importado sin series no se descarga de nuevo automáticamente. Desactivar cada autorización detiene las nuevas operaciones de ese tipo, sin borrar archivos existentes.',
     'Puedes desconectar Garmin mediante confirmación explícita. Se detiene la sincronización y se retira la clave; las actividades importadas se conservan. La recuperación de sueño y VFC requiere autorización independiente desde Entrenador.',
     'Si tarda en aparecer, comprueba que la salida está en Garmin Connect y vuelve a entrar en Actividad. Contacta con el administrador si sigue ausente. La conexión personal de cada socio requiere que el servidor esté actualizado y habilitado.',
+    'La sincronización automática amplía los 14 días de solapamiento si se ha interrumpido desde una enumeración completada (hasta 365 días). Si no termina o el intervalo es mayor, usa Actualizar para revisar el historial. No demuestra días de descanso ni ausencia de otras actividades. Los fallos temporales tienen hasta tres reintentos espaciados; la aplicación muestra el siguiente intento. Las nuevas y vinculadas se cuentan desde el comienzo de la solicitud, las existentes y omitidas desde la última pasada.',
+    'En una actividad Garmin desplegada, Revisar sensores consulta evidencia local ya calculada. Puedes declarar potenciómetro, rodillo, banda de pecho o sensor óptico cuando hay un único candidato con muestras observadas. No se recalibran ni se mezclan automáticamente las mediciones.',
     'Actividad → Actualizar solicita todo el historial de ciclismo de Garmin, sin restricción de fechas. La primera sincronización puede tardar; permanece en segundo plano aunque salgas de la pantalla. Las actividades existentes no se duplican.',
     'Las actividades se agrupan por año y mes, de la más reciente a la más antigua. Toca el título o la flecha para desplegar u ocultar sus datos. Usa Ver más actividades para consultar fechas anteriores.',
   ]),
@@ -73,6 +75,8 @@ const guideSections=<GuideSection>[
   ]),
   GuideSection('Exportar FIT',Icons.event_note,[
     'En Calendario → Editar → Editar pasos puedes definir intervalos. Descargar FIT guarda el entrenamiento con sus pasos temporizados. Si no tiene pasos, puedes confirmar la creación de un paso libre de la duración prevista, sin objetivo de potencia o pulso. La suma de los pasos debe coincidir con la duración total.',
+    'Calendario → Vincular actividad permite elegir una actividad propia de esa fecha que no esté vinculada a otra sesión, o revisar el enlace existente. No se confirma el cumplimiento de intervalos ni se marca completado automáticamente.',
+    'El archivo descargado se comprueba por longitud y CRC antes de guardarlo. No se garantiza compatibilidad física con cada Garmin.',
     'En un Garmin compatible, transfiere el FIT al dispositivo según su procedimiento (por ejemplo, por USB a Garmin/NewFiles en fēnix 6). No hay envío automático a Garmin Connect; verifica el entrenamiento en el dispositivo.',
   ]),
   GuideSection('Seguimiento y sensaciones',Icons.favorite_border,[

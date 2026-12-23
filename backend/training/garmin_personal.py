@@ -8,6 +8,8 @@ import re
 import stat
 import http.client
 import zlib
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone as utc
 from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
@@ -27,10 +29,27 @@ MAX_ZIP = 12 * 1024 * 1024
 class GarminError(Exception):
     pass
 
+class GarminTransientError(GarminError):
+    pass
+
+class GarminFileError(GarminError):
+    pass
+
 class GarminHTTPError(GarminError):
-    def __init__(self, code):
+    def __init__(self, code, retry_after=None):
         self.code=code
+        self.retry_after=retry_after
         super().__init__(f"Garmin respondió HTTP {code}. Revisa la clave o reintenta más tarde.")
+
+def retry_after_seconds(value, now=None):
+    if not isinstance(value,str) or len(value)>128:return None
+    try:
+        if value.isascii() and value.isdigit():return min(int(value),86401)
+        when=parsedate_to_datetime(value)
+        if when.tzinfo is None:return None
+        return min(86401,max(0,int((when-(now or datetime.now(utc.utc))).total_seconds())+1))
+    except (ValueError,TypeError,OverflowError):return None
+
 
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -76,10 +95,11 @@ class PersonalAPI:
                 data=resp.read(limit+1)
         except error.HTTPError as exc:
             code=exc.code
+            retry=retry_after_seconds(exc.headers.get("Retry-After")) if exc.headers else None
             exc.close()
-            raise GarminHTTPError(code) from None
+            raise GarminHTTPError(code,retry) from None
         except (OSError,error.URLError,TimeoutError,ValueError,http.client.HTTPException):
-            raise GarminError("No se pudo contactar con Garmin por HTTPS.") from None
+            raise GarminTransientError("No se pudo contactar con Garmin por HTTPS.") from None
         if not data or len(data)>limit:
             raise GarminError("Respuesta Garmin vacía o demasiado grande.")
         return data
@@ -123,25 +143,25 @@ class PersonalAPI:
 
 def unpack_fit(raw):
     if len(raw)>MAX_ZIP:
-        raise GarminError("Descarga demasiado grande.")
+        raise GarminFileError("Descarga demasiado grande.")
     if raw[8:12]==b".FIT":
         if len(raw)>MAX_FIT_BYTES:
-            raise GarminError("FIT demasiado grande.")
+            raise GarminFileError("FIT demasiado grande.")
         return raw
     try:
         with ZipFile(BytesIO(raw)) as archive:
             members=[i for i in archive.infolist() if not i.is_dir()]
             fits=[i for i in members if i.filename.lower().endswith(".fit")]
             if len(members)>30 or len(fits)!=1 or fits[0].file_size>MAX_FIT_BYTES:
-                raise GarminError("ZIP Garmin sin un único FIT válido o demasiado grande.")
+                raise GarminFileError("ZIP Garmin sin un único FIT válido o demasiado grande.")
             # Read only one entry into memory; never extract paths to disk.
             with archive.open(fits[0]) as stream:
                 data=stream.read(MAX_FIT_BYTES+1)
             if len(data)>MAX_FIT_BYTES:
-                raise GarminError("FIT demasiado grande.")
+                raise GarminFileError("FIT demasiado grande.")
             return data
     except (BadZipFile,RuntimeError,OSError,NotImplementedError,ValueError,zlib.error):
-        raise GarminError("Archivo Garmin incompatible o corrupto.") from None
+        raise GarminFileError("Archivo Garmin incompatible o corrupto.") from None
 
 def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,backfill_hr=False,on_progress=None,series_capture=None,progress_every=5):
     """Recent window or, with days=None, every cycling page without a date filter."""
@@ -177,16 +197,17 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
         entries=client.search(start,end,offset,20)
         if not entries:
             return result
-        for entry in entries:
+        identities=[activity_id(entry.get("activityId")) for entry in entries]
+        if len(set(identities))!=len(identities) or seen.intersection(identities):
+            raise GarminError("Paginación Garmin repetida; sincronización parcial.")
+        known={a.garmin_activity_id:a for a in Activity.objects.filter(user=user,garmin_activity_id__in=identities)}
+        for entry,identity in zip(entries,identities):
             if on_progress is not None and len(seen)%progress_every==0:
                 on_progress(dict(result))
             if progress is not None:
                 progress(f"Garmin: procesadas {len(seen)} actividades; importadas {result['imported']}; existentes {result['existing']}.")
-            identity=activity_id(entry.get("activityId"))
-            if identity in seen:
-                raise GarminError("Paginación Garmin repetida; sincronización parcial.")
             seen.add(identity)
-            existing=Activity.objects.filter(user=user,garmin_activity_id=identity).first()
+            existing=known.get(identity)
             if existing is not None:
                 need_power=backfill_power and existing.power_summary is None
                 need_hr=backfill_hr and existing.heart_rate_summary is None
@@ -194,7 +215,7 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                     try:
                         raw=client.download(identity)
                         values=decode_activity(raw)
-                    except FitImportError:
+                    except (FitImportError,GarminFileError):
                         result["skipped"]+=1
                         continue
                     if values["file_digest"] != existing.file_digest:
@@ -209,10 +230,14 @@ def sync(client,user,days=14,max_pages=25,backfill_power=False,progress=None,bac
                     archive(existing,raw)
                 result["existing"]+=1
                 continue
-            raw=client.download(identity)
             try:
+                raw=client.download(identity)
                 values=decode_activity(raw)
-            except FitImportError:
+            except GarminHTTPError as exc:
+                if exc.code not in (404,410):raise
+                result["skipped"]+=1
+                continue
+            except (FitImportError,GarminFileError):
                 result["skipped"]+=1
                 continue
             if not full and not start<=values["date"]<=end:

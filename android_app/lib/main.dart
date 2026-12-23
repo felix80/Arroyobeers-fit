@@ -2,6 +2,8 @@ import 'challenges.dart';
 import 'competition_preparation.dart';
 import 'member_profile.dart';
 import 'garmin_connection.dart';
+import 'garmin_review.dart';
+import 'fit_integrity.dart';
 import 'activity_history.dart';
 import 'club_theme.dart';
 import 'local_coach.dart';
@@ -52,13 +54,14 @@ class Api {
   Future<bool> saveWorkoutFit(int id) async {
     if(Uri.parse(base).scheme!='https')throw Exception('Se requiere HTTPS para descargar entrenamientos personales.');
     final request=http.Request('GET',Uri.parse('$base/api/workouts/$id/fit/'))..followRedirects=false;
-    final sentToken=token;
+    final sentToken=token,sentBase=base;
     request.headers['Authorization']='Token $sentToken';
     final response=await http.Response.fromStream(await send(request,const Duration(seconds:30))).timeout(const Duration(seconds:30));
     await checkSession(response.statusCode,sentToken);
     if(response.statusCode!=200)throw Exception('No se pudo generar el FIT: HTTP ${response.statusCode}.');
     final name=RegExp(r'filename="([0-9]{8}-[a-f0-9]{8}[.]fit)"').firstMatch(response.headers['content-disposition']??'')?.group(1);
-    if(name==null||response.bodyBytes.length<14||response.bodyBytes.length>1048576||ascii.decode(response.bodyBytes.sublist(8,12),allowInvalid:true)!='.FIT')throw Exception('Respuesta FIT inválida.');
+    if(token!=sentToken||base!=sentBase||sentToken.isEmpty)throw const SessionExpired();
+    if(name==null||!validWorkoutFit(response.bodyBytes))throw Exception('Respuesta FIT inválida o corrupta.');
     return await const MethodChannel('arroyobeers/external').invokeMethod<bool>('saveFit',{'name':name,'bytes':response.bodyBytes})??false;
   }
   Future<dynamic> call(String path, {String method='GET', Map<String,dynamic>? body}) async {
@@ -476,9 +479,41 @@ class _ClubHomeState extends State<ClubHome> {
       Text(state=='queued'?'Sincronización solicitada':state=='running'?'Actualizando historial de ciclismo…':state=='completed'?(s['operation']=='recent'?'Actividades recientes actualizadas':'Historial actualizado'):state=='partial'?'Sincronización parcial':state=='rejected'?'Clave rechazada. Revisa Conexión Garmin.':state=='cancelled'?'Sincronización cancelada':state=='retry'?'Sincronización pendiente de reintento':'Garmin no disponible',style:Theme.of(context).textTheme.titleMedium),
       if(garminPending)const LinearProgressIndicator(),
       if(counts.isNotEmpty)Text("Nuevas: ${counts['imported']??0} · Existentes: ${counts['existing']??0} · Vinculadas: ${counts['linked']??0} · Omitidas: ${counts['skipped']??0}"),
-      if(state=='queued')const Text('Se iniciará en el servidor. Puedes salir de esta pantalla.'),
+      if(state=='queued')Text(s['retry_at']!=null?'Garmin no disponible temporalmente. Próximo reintento: ${DateTime.tryParse(s['retry_at'].toString())?.toLocal().toString().split('.').first??'pendiente'}':'Se iniciará en el servidor. Puedes salir de esta pantalla.'),
+      if(s['counts_scope']=='new_cumulative_existing_latest')const Text('Nuevas y vinculadas acumuladas; existentes y omitidas de la última pasada.'),
       if(s['message']!=null)Text(s['message'].toString()),
     ])));
+  }
+  Future<void> openSensorReview(Map activity)async{
+    if(busy||demo||api.token.isEmpty||Uri.parse(api.base).scheme!='https')return;
+    final ownerToken=api.token,ownerBase=api.base,id=activity['id'];
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>SensorReviewPage(request:(method,body)async{
+      if(api.token!=ownerToken||api.base!=ownerBase)throw StateError('Sesión cambiada');
+      return api.call('activities/$id/sensor-review/',method:method,body:body);
+    })));
+  }
+  Future<void> linkWorkout(Map workout)async{
+    final ownerToken=api.token,ownerBase=api.base,id=workout['id'];
+    Map? choices;
+    await run(()async{choices=await api.call('workouts/$id/link-candidates/') as Map;});
+    if(!mounted||choices==null||ownerToken!=api.token||ownerBase!=api.base)return;
+    final options=choices!['activities'] as List;
+    int? selected=workout['linked_activity'] as int?;
+    final result=await showDialog<Map<String,dynamic>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
+      title:const Text('Vincular actividad realizada'),
+      content:SizedBox(width:360,height:300,child:ListView(children:[
+        const Text('Selecciona la actividad real de esa fecha. La duración similar no demuestra cumplimiento.'),
+        if(options.isEmpty)const Text('No hay actividades disponibles de ese día.'),
+        if(choices!['truncated']==true)const Text('Se muestran hasta 50 actividades.'),
+        for(final a in options)ListTile(title:Text(a['title'].toString()),subtitle:Text("${a['minutes']} min · ${a['difference_minutes']} min de diferencia"),
+          leading:Icon(selected==a['id']?Icons.radio_button_checked:Icons.radio_button_unchecked),onTap:()=>refresh(()=>selected=a['id'] as int)),
+        if(workout['linked_activity']!=null) TextButton(onPressed:()=>refresh(()=>selected=null),child:const Text('Desvincular')),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+        FilledButton(onPressed:selected==null&&workout['linked_activity']==null?null:()=>Navigator.pop(ctx,{'activity_id':selected}),child:const Text('Confirmar enlace'))]
+    )));
+    if(mounted&&result!=null&&api.token==ownerToken&&api.base==ownerBase)await run(()async{
+      await api.call('workouts/$id/link-activity/',method:'POST',body:result);await load();
+    });
   }
   Future<void> editWorkout(Map workout)async{
     if(busy||demo)return;
@@ -526,9 +561,11 @@ class _ClubHomeState extends State<ClubHome> {
       Text(e['title'],style:Theme.of(context).textTheme.titleMedium),
       Text('${e['date']} · ${e['minutes']} min'),
       if((e['description']??'').isNotEmpty)Text(e['description']),
+      if(e['linked_activity']!=null)Text("Actividad vinculada · ${e['linked_minutes']} min"),
       Wrap(spacing:4,runSpacing:4,children:[
         TextButton.icon(key:ValueKey('edit-workout-${e['id']}'),onPressed:busy||demo?null:()=>editWorkout(e),icon:const Icon(Icons.edit_outlined),label:const Text('Editar')),
         TextButton.icon(key:ValueKey('delete-workout-${e['id']}'),onPressed:busy||demo?null:()=>deleteWorkout(e),icon:const Icon(Icons.delete_outline),label:const Text('Borrar')),
+        if(e['date'].toString().compareTo(isoDay(DateTime.now()))<=0)TextButton.icon(onPressed:busy||demo?null:()=>linkWorkout(e),icon:const Icon(Icons.link),label:Text(e['linked_activity']==null?'Vincular actividad':'Revisar enlace')),
         FilledButton.icon(key:ValueKey('save-fit-${e['id']}'),onPressed:busy||demo?null:()=>exportWorkout(e),icon:const Icon(Icons.download),label:const Text('Descargar FIT')),
       ])
     ])));
@@ -539,7 +576,7 @@ class _ClubHomeState extends State<ClubHome> {
     if(tab==4)Card(child:ListTile(leading:const Icon(Icons.emoji_events_outlined),title:const Text('Desafíos del club'),subtitle:const Text('Crea retos y consulta tus resultados'),trailing:const Icon(Icons.chevron_right),onTap:busy||demo?null:openChallenges)),
     if(tab==1&&!demo)garminProgress(),
     if(entries.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay registros.')),
-    if(tab==1) ActivityHistory(entries:entries)
+    if(tab==1) ActivityHistory(entries:entries,onSensors:busy||demo?null:openSensorReview)
     else for(final e in entries) Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
       crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(e['title']?.toString()??'',style:Theme.of(context).textTheme.titleMedium),

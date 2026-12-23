@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from . import garmin_credentials as vault
-from .garmin_personal import PersonalAPI, GarminError, GarminHTTPError, valid_key, sync
+from .garmin_personal import PersonalAPI, GarminError, GarminHTTPError, GarminTransientError, valid_key, sync
 from .garmin_queue import COUNTS, lock
 from .maintenance import private_dir, private_file
 
@@ -31,6 +31,7 @@ SYNC_QUEUE_TTL=timedelta(hours=24)
 ATTEMPT_INTERVAL=timedelta(seconds=30)
 RUN_SECONDS=300
 DOWNLOADS_PER_TURN=25
+RETRY_DELAYS=(120,600,1800)
 CANCEL_NAME=re.compile(r"([1-9][0-9]*)\.cancel")
 
 
@@ -129,7 +130,14 @@ def read_job(root,key,uid):
         data=p.read_bytes()
         j=json.loads(AESGCM(key).decrypt(data[:12],data[12:],aad(uid)))
         fields={"binding","operation","status","submitted","updated","generation","candidate","counts"}
-        if set(j) not in (fields,fields|{"same_account_confirmed"}):raise ValueError()
+        optional={"same_account_confirmed","retry_at","attempts","prior_imported","prior_linked"}
+        if not fields<=set(j)<=fields|optional:raise ValueError()
+        j.setdefault("retry_at",None)
+        for k in ("attempts","prior_imported","prior_linked"):
+            j.setdefault(k,0)
+            if type(j[k]) is not int or j[k]<0:raise ValueError()
+        if j["attempts"]>len(RETRY_DELAYS) or (j["retry_at"] is not None and
+            (j["operation"] not in SYNC_OPS or j["status"]!="queued" or not timezone.is_aware(parse_datetime(j["retry_at"])))):raise ValueError()
         j.setdefault("same_account_confirmed",False)
         if type(j["same_account_confirmed"]) is not bool:raise ValueError()
         if (j["operation"] not in OPS or j["status"] not in PENDING+TERMINAL
@@ -171,11 +179,16 @@ def own_job(root,key,u):
 
 def public_job(j):
     if not j:return {"status":"idle"}
-    return {k:j[k] for k in ("status","operation","updated","counts")}
+    result={k:j[k] for k in ("status","operation","updated","counts")}
+    if j.get("retry_at"):result["retry_at"]=j["retry_at"]
+    # New and linked count across turns; existing/skipped are latest enumeration.
+    if j["operation"] in SYNC_OPS:result["counts_scope"]="new_cumulative_existing_latest"
+    return result
 
 
 def finish(root,key,uid,j,status,counts=None):
     j={**j,"status":status,"updated":stamp(),"candidate":None}
+    if status!="queued":j["retry_at"]=None
     if counts is not None:
         j["counts"]={k:counts.get(k,0) for k in COUNTS}
     write_job(root,key,uid,j)
@@ -299,9 +312,14 @@ def run_one(root,key,uid):
             or not queue_fresh(j)):
             finish(root,key,uid,j,"cancelled")
             return "cancelled"
+        if j.get("retry_at") and timezone.now()<parse_datetime(j["retry_at"]):return "waiting"
         candidate=j["candidate"]
         j=finish(root,key,uid,j,"running") # discard pending key from disk before provider call
         counts={}
+        prior={k:j.get("prior_"+k,0) for k in ("imported","linked")}
+        def cumulative(values):
+            return {k:values.get(k,0)+prior.get(k,0) for k in COUNTS}
+        transient=None
         try:
             if cancellation_pending(root,u):raise Cancelled()
             row=vault.own_row(root,key,u)
@@ -342,10 +360,10 @@ def run_one(root,key,uid):
                 with lock(root,"registry.lock"):vault.write(root,key,uid,row)
                 def progress(values):
                     nonlocal counts,j
-                    guard()
                     counts=values
+                    guard()
                     if sum(counts.values())%5==0:
-                        j=finish(root,key,uid,j,"running",counts)
+                        j=finish(root,key,uid,j,"running",cumulative(counts))
                 bounded=BoundedClient(client,guard)
                 from .garmin_wellness import sync_recovery
                 cfg={"username":u.username,"api_key":row["api_key"],"individual_generation":row["generation"]}
@@ -357,14 +375,23 @@ def run_one(root,key,uid):
                 try:hook=capture_hook(root,key,u)
                 except (OSError,ValueError,vault.CredentialError):
                     hook=None;series_unavailable=True
-                counts=sync(bounded,u,days=14 if j["operation"]=="recent" else None,
+                from .garmin_incremental import recent_days,mark
+                today=timezone.localdate()
+                days,gap=(recent_days(root,key,u,row["generation"],today) if j["operation"]=="recent" else (None,False))
+                counts=sync(bounded,u,days=days,max_pages=50,
                             on_progress=progress,progress_every=1,series_capture=hook)
-                state="partial" if counts.get("skipped") or counts.get("series_failed") or series_unavailable else "completed"
+                state="partial" if gap or counts.get("skipped") or counts.get("series_failed") or series_unavailable else "completed"
+                if state=="completed":
+                    mark(root,key,u,row["generation"],today)
             if state not in TERMINAL:state="unavailable"
         except YieldBatch:
             state="queued" if counts.get("imported",0)+counts.get("linked",0)>0 and not counts.get("skipped") and not counts.get("series_failed") else "partial"
         except Cancelled:
             state="cancelled"
+        except (GarminTransientError,GarminHTTPError) as exc:
+            if j["operation"] in SYNC_OPS and (isinstance(exc,GarminTransientError) or exc.code in (408,429,500,502,503,504)):
+                transient=exc
+            state="partial" if j["operation"] in SYNC_OPS else "unavailable"
         except (vault.CredentialError,GarminError):
             state="partial" if j["operation"] in SYNC_OPS else "unavailable"
         except Exception:
@@ -373,11 +400,19 @@ def run_one(root,key,uid):
         if cancellation_pending(root,u):
             settle_cancellation(root,key,u)
             return "cancelled"
+        retry=False
+        if transient is not None and j["attempts"]<len(RETRY_DELAYS):
+            wait=max(RETRY_DELAYS[j["attempts"]],getattr(transient,"retry_after",None) or 0)
+            due=timezone.now()+timedelta(seconds=wait)
+            if due<parse_datetime(j["submitted"])+SYNC_QUEUE_TTL:
+                j={**j,"attempts":j["attempts"]+1,"retry_at":due.isoformat()}
+                state="queued";retry=True
         if state=="queued":
             # Round-robin continuation: restart enumeration, skip already imported
             # IDs using DB deduplication rather than trusting a mutable offset.
-            j={**j,"submitted":stamp()}
-        finish(root,key,uid,j,state,counts)
+            if not retry:j={**j,"submitted":stamp(),"retry_at":None}
+            j={**j,**{"prior_"+k:prior[k]+counts.get(k,0) for k in prior}}
+        finish(root,key,uid,j,state,cumulative(counts))
         return state
 
 
@@ -410,7 +445,9 @@ def run_pending(max_jobs=20):
             if uid in cancellations:continue
             try:
                 j=read_job(root,key,uid)
-                if j and j["status"] in PENDING:entries.append((j["submitted"],uid))
+                if j and j["status"] in PENDING:
+                    if j.get("retry_at") and queue_fresh(j) and timezone.now()<parse_datetime(j["retry_at"]):continue
+                    entries.append((j["submitted"],uid))
             except vault.CredentialError:
                 totals["unavailable"]=totals.get("unavailable",0)+1
         for _,uid in sorted(entries)[:max(0,max_jobs-len(cancellations))]:

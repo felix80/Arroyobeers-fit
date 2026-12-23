@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:ciclismo_ia/main.dart';
+import 'package:ciclismo_ia/fit_integrity.dart';
 import 'package:ciclismo_ia/session.dart';
 import 'package:ciclismo_ia/calendar.dart';
 import 'package:flutter/material.dart';
@@ -62,7 +63,11 @@ void main(){
       }
       if(path=='/api/workouts/1/fit/'){
         expect(rows.first['steps'],[{'seconds':3600,'target':'open','intensity':'active','low':null,'high':null}]);
-        return http.Response.bytes([14,0,0,0,0,0,0,0,46,70,73,84,0,0],200,headers:{'content-disposition':'attachment; filename="20261219-abcdef12.fit"'});
+        final header=[14,32,0,0,1,0,0,0,46,70,73,84];
+        final hCrc=fitCrc(header);
+        final body=[...header,hCrc&255,hCrc>>8,0];
+        final crc=fitCrc(body);
+        return http.Response.bytes([...body,crc&255,crc>>8],200,headers:{'content-disposition':'attachment; filename="20261219-abcdef12.fit"'});
       }
       if(path=='/api/workouts/1/'&&request.method=='DELETE'){
         rows.removeAt(0);deleted=true;return http.Response('',204);

@@ -209,6 +209,18 @@ class Activities(OwnedViewSet):
         return Response({"activities":self.get_serializer(rows[:50],many=True).data,
                          "next_offset":offset+50 if len(rows)>50 else None})
 
+    @action(detail=True,methods=["get","post"],url_path="sensor-review")
+    def sensor_review(self,request,pk=None):
+        from .garmin_review import evidence,confirm
+        activity=self.get_object()
+        if activity.source!="garmin" or request.user.username.lower()=="demo" or not request.is_secure():
+            return Response({"status":"unavailable"},status=409)
+        try:
+            data=evidence(activity)[0] if request.method=="GET" else confirm(activity,request.data)
+            return Response(data,headers={"Cache-Control":"private, no-store"})
+        except (ValueError,OSError,KeyError,TypeError):
+            return Response({"status":"review_unavailable"},status=409)
+
     @action(detail=False,methods=["post"],url_path="import-fit",parser_classes=[MultiPartParser])
     def import_fit(self,request):
         uploaded=request.FILES.get("file")
@@ -257,6 +269,19 @@ class Workouts(OwnedViewSet):
     def get_queryset(self):
         return super().get_queryset().select_related("linked_activity")
 
+    @action(detail=True,methods=["get"],url_path="link-candidates")
+    def link_candidates(self,request,pk=None):
+        workout=self.get_object()
+        # A same-day summary is only a possible match, not interval compliance.
+        from django.db.models import Q
+        rows=Activity.objects.filter(user=request.user,date=workout.date,date__lte=timezone.localdate()).exclude(source="demo")
+        rows=rows.filter(Q(planned_workout__isnull=True)|Q(planned_workout=workout))
+        rows=list(rows.order_by("id").only("id","title","date","minutes","source")[:51])
+        return Response({"activities":[{"id":a.id,"title":a.title,"minutes":a.minutes,"source":a.source,
+            "difference_minutes":abs(a.minutes-workout.minutes),"linked":a.pk==workout.linked_activity_id}
+            for a in sorted(rows[:50],key=lambda a:(abs(a.minutes-workout.minutes),a.pk))],
+            "truncated":len(rows)>50,"automatic_link":False},headers={"Cache-Control":"private, no-store"})
+
     @action(detail=True,methods=["post"],url_path="link-activity")
     def link_activity(self,request,pk=None):
         workout=self.get_object()
@@ -269,7 +294,7 @@ class Workouts(OwnedViewSet):
             with transaction.atomic():
                 workout=Workout.objects.select_for_update().get(pk=workout.pk,user=request.user)
                 if key is not None:
-                    activity=Activity.objects.select_for_update().filter(pk=key,user=request.user,date=workout.date,date__lte=timezone.localdate()).first()
+                    activity=Activity.objects.select_for_update().filter(pk=key,user=request.user,date=workout.date,date__lte=timezone.localdate()).exclude(source="demo").first()
                     if not activity:
                         return Response({"detail":"No hay actividad propia de esa fecha."},status=400)
                     if Workout.objects.filter(linked_activity=activity).exclude(pk=workout.pk).exists():
