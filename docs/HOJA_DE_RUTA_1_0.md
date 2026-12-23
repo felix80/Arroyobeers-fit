@@ -140,3 +140,16 @@ No se descargan series históricas faltantes automáticamente. Véase
 MOTOR_GARMIN_139_145.md. Pendientes interoperabilidad física, reintento con Garmin
 real, prueba individual de dispositivos y autorización de integración del club.
 Siguiente bloque: validación 146–155.
+
+## Estado 0.40.0
+
+Fases 146–155 abordadas técnicamente: suite independiente de cálculos,
+controles temporales y de seguridad, 16 escenarios sintéticos, comparación
+por orígenes emparejados, guardia reciente de 28 días en el estimador
+retrospectivo y auditoría de disponibilidad agregada de la cuenta. El
+protocolo prospectivo vigente se preserva. Se documentan prerrequisitos
+del piloto individual/club, criterios de error, abstenciones y revisión
+externa. No equivalen a validación fisiológica, eficacia o decisión
+automática. Ver MOTOR_VALIDACION_146_155.md. Siguientes fases 156–165:
+experiencia de usuario; en paralelo permanecen pendientes los pilotos y
+la validación externa en personas reales.

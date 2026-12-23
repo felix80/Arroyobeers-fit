@@ -6,7 +6,7 @@ from cycling_engine.metrics import InputError,obj,arr,boolean,number,iso_date
 from garmin_ingest.store import owner
 from cycling_adaptive.adaptive import digest
 
-VERSION="0.19.0"
+VERSION="0.19.1"
 LOADS={"duration_minutes":1440,"power_tss":10000,"edwards_trimp":10000,"srpe_load":100000,"work_kj":100000}
 OUTCOMES={"overnight_hrv_ms":(1,1000),"sleep_seconds":(1,86400),"resting_hr_bpm":(1,300),
           "test_power_w":(1,3000),"test_submax_hr_bpm":(1,300)}
@@ -107,6 +107,9 @@ def predict(m,x):
     # Reject extrapolation of target as well. Never silently clip.
     if not isfinite(result) or not m["target_range"][0]-1e-8<=result<=m["target_range"][1]+1e-8:return None
     return result
+def rd_recent(v):
+    return round(v,4) if v is not None else None
+
 def q90(v):
     return sorted(v)[ceil(.9*len(v))-1]
 def evaluate_individual(payload,expected_user_id,*,training_owner_id,consented=False):
@@ -131,11 +134,11 @@ def evaluate_individual(payload,expected_user_id,*,training_owner_id,consented=F
         f=feature(d,l,o,maxgap)
         if f is not None:rows.append((d,known,f[0],y,f[1],f[2],f[3]))
     result["coverage"]["eligible_historical_observations"]=len(rows)
-    possible=0;errors=[];last_errors=[];median_errors=[];historical_errors=[];used=[]
+    possible=0;errors=[];last_errors=[];median_errors=[];historical_errors=[];used=[];candidate_days=[]
     for r in rows:
         day=r[0];training=[v for v in rows if v[0]<day and v[1]<=day]
         if len(training)<MIN_TRAIN:continue
-        possible+=1
+        possible+=1;candidate_days.append(day)
         pred=predict(fit(training),r[2])
         if pred is None:continue
         errors.append(abs(pred-r[3]));last_errors.append(abs(r[4]-r[3]));median_errors.append(abs(r[5]-r[3]));historical_errors.append(abs(r[6]-r[3]));used.append(day)
@@ -150,6 +153,21 @@ def evaluate_individual(payload,expected_user_id,*,training_owner_id,consented=F
       "mae_model":round(mae,4) if n else None,"mae_persistence":round(last,4) if n else None,"mae_recent_median":round(med,4) if n else None,"mae_historical_median":round(hist,4) if n else None,
       "better_than_all_baselines_under_operational_rule":better,"absolute_error_p90":round(q90(errors),4) if n>=MIN_TEST else None,
       "first_scored_origin":str(used[0]) if n else None,"last_scored_origin":str(used[-1]) if n else None}
+    # A global historical average can conceal a recent regime change.
+    # This additional gate is conservative engineering policy, not physiology.
+    recent_start=asof-timedelta(days=28)
+    recent_candidates=sum(d>=recent_start for d in candidate_days)
+    recent_indices=[i for i,d in enumerate(used) if d>=recent_start]
+    rn=len(recent_indices)
+    recent_rate=rn/recent_candidates if recent_candidates else 0
+    recent_maes=[fsum(values[i] for i in recent_indices)/rn if rn else None
+                 for values in (errors,last_errors,median_errors,historical_errors)]
+    recent_best=min(recent_maes[1:]) if rn else None
+    recent_better=rn>=8 and recent_rate>=.7 and recent_best is not None and recent_best>1e-9 and recent_maes[0]<=.95*recent_best
+    result["validation"]["recent_28_days"]={"candidate_origins":recent_candidates,"scored_origins":rn,
+        "scored_fraction":round(recent_rate,4),"mae_model":rd_recent(recent_maes[0]),
+        "mae_persistence":rd_recent(recent_maes[1]),"mae_recent_median":rd_recent(recent_maes[2]),
+        "mae_historical_median":rd_recent(recent_maes[3]),"passes_recent_guard":recent_better}
     if n<MIN_TEST or rate<.7:result["reasons"].append("insufficient_rolling_validation_or_coverage")
     elif not better:result["status"]="baseline_not_beaten";result["reasons"].append("no_reliable_improvement_over_simple_baselines")
     else:result["status"]="retrospective_model_candidate"
@@ -163,6 +181,8 @@ def evaluate_individual(payload,expected_user_id,*,training_owner_id,consented=F
     if f is None:result["reasons"].append("current_features_missing_or_stale");return done()
     pred=predict(fit(rows),f[0])
     if pred is None:result["reasons"].append("current_features_or_estimate_outside_training_range");return done()
+    if not recent_better:
+        result["reasons"].append("recent_validation_not_sufficient_or_baselines_not_beaten");return done()
     result["status"]="experimental_estimate_available"
     result["experimental_estimate"]={"value":round(pred,4),"persistence_baseline":round(f[1],4),"recent_median_baseline":round(f[2],4),"historical_median_baseline":round(f[3],4),
       "historical_absolute_error_p90":round(q90(errors),4),"not_a_prediction_interval":True,
