@@ -5,12 +5,12 @@ antes de decidir cualquier ajuste para aproximadamente 20 socios.
 
 | Alcance | Entrega técnica | Evidencia aún necesaria |
 |---|---|---|
-| Rendimiento | Carga anticipada del FTP fechado por listado; asistencia de eventos agregada; no cargar resúmenes grandes que no se devuelven | Latencia en ARM y red, volumen representativo |
+| Rendimiento | Carga anticipada del FTP fechado por listado; asistencia de eventos agregada; no cargar resúmenes grandes que no se devuelven | Medido ensayo ARM aislado; pendiente red y carga real representativa |
 | Consultas y almacenamiento | Índices compuestos usuario/fecha/ID de actividad y entrenamiento (0023, aditiva) | Migración comprobada con copia real y verificación de índices |
-| Colas y concurrencia | Lectura agrupada de propietarios activos; se conservan bloqueo global, bloqueo por cuenta, prioridad de cancelación, lotes y reintentos | Ensayo sintético Garmin real en ARM; no confundir con autorización/proveedor |
+| Colas y concurrencia | Lectura agrupada de propietarios activos; se conservan bloqueo global, bloqueo por cuenta, prioridad de cancelación, lotes y reintentos | Ensayo sintético ARM superado; proveedor y autorización reales pendientes |
 | Seguridad | Autenticación y aislamiento en cada respuesta sintética; no-store también en rechazos de tamaño/longitud; sin nuevos endpoints públicos | Revisar TLS real y seguridad integral en fases 176–180 |
 | Copias y restauración | Límite de tiempo para la copia SQLite; comprobación exacta de migraciones al restaurar; ensayo temporal no destructivo | Verificar copia de esquema actual en dispositivo; copia externa cifrada pendiente |
-| Monitorización y hardware | Informe local agregado de RAM, temperatura, disco, unidades, cola, páginas e índices; ensayo HTTP concurrente aislado | Medir dispositivo y revisar cuellos de botella antes de cambiar procesos |
+| Monitorización y hardware | Informe local agregado de RAM, temperatura, disco, unidades, cola, páginas e índices; ensayo HTTP concurrente aislado | Medidas ARM obtenidas; informe y restauración en instalación pendientes |
 
 ## Ensayo reproducible sin la base real
 
@@ -34,8 +34,7 @@ los informes científicos. Un éxito no certifica el uso de 20 socios en producc
 
 Primera prueba de ingeniería en GitHub x86_64 (run 51400934439, commit d2ea2efe):
 80 de 80 peticiones correctas con aislamiento en las cuatro ráfagas; p95 de
-rendimiento anual 1454 ms. No extrapolar a ARM. El SHA de la candidata debe
-repetir el ensayo.
+rendimiento anual 1454 ms. No extrapolar a ARM. El SHA de la candidata repitió el ensayo en CI y ARM (véase abajo).
 
 ## Instalación y aceptación
 
@@ -59,3 +58,43 @@ repetir el ensayo.
 - Registrar resultados ARM, revisar las latencias extremas y recursos, y
   continuar con auditoría integral de la versión estable 176–180 solo cuando
   las mediciones y las comprobaciones físicas estén disponibles.
+
+## Evidencia del dispositivo (23-12-2026)
+
+Candidata probada: `dd1ad2b88999718b024722ba1ff296648eb17c82`.
+CI 51401978618: backend y Android correctos, 464 pruebas Django y 4 del
+despliegue, análisis/pruebas Flutter y APK debug. Ensayo ARM aarch64 en
+Raspberry Pi 3B+ del titular, con 0.50.0 y sus servicios activos; código
+de prueba en worktree separado. Los resultados son exclusivamente
+sintéticos y no identifican a ningún deportista real.
+
+| Ráfaga de 20 clientes | Correctas | p50 ms | p95 ms | Máximo ms | Tiempo total s |
+|---|---:|---:|---:|---:|---:|
+| Panel | 20/20 | 839.9 | 1544.1 | 1621.0 | 1.641 |
+| Actividad paginada | 20/20 | 446.0 | 836.6 | 879.1 | 0.899 |
+| Calendario | 20/20 | 630.2 | 1204.0 | 1264.4 | 1.283 |
+| Rendimiento 365 días | 20/20 | 5191.0 | 10037.4 | 10566.1 | 10.603 |
+
+Un único trabajador; 8000 actividades ficticias; guardia sin autenticación
+y aislamiento de propietario comprobados. RSS máximo muestreado conjunto
+del servidor 104492 KiB; pico del proceso de ensayo 90024 KiB; SQLite
+9187328 bytes. No se midió memoria total pico simultánea ni RAM mínima.
+Al finalizar: 904 MiB totales, 655 MiB disponibles, tres unidades de
+producción activas y HEAD de producción sin cambios.
+
+Garmin simulado: 20 cuentas, 40 actividades por cuenta, 800 importadas
+y 800 descargas simuladas; primera ronda justa (20 en cola, 28.596 s),
+segunda ronda 20 completadas (19.945 s), reanudación tras reapertura de
+BD, repetición sin duplicados (6.303 s), pico RSS 99736 KiB, aislamiento
+correcto. Cada FIT simulado solo tiene 120 muestras. Ambos ensayos
+retiraron su directorio temporal, no modificaron la BD activa, no llamaron
+a Garmin real ni activaron aprendizaje o recuperación.
+
+Decisión de ingeniería: continuar instalación privada sin aumentar los
+trabajadores o cambiar hardware; el análisis anual es el cuello de botella
+en ráfagas (20 respuestas en 10.603 s, 204496 B máximo por respuesta).
+La latencia en Internet, el coste de los FIT reales, los informes científicos
+y una carga mixta sostenida no están medidos. Registrar la latencia observada
+en piloto y reevaluar antes de considerar un aumento de capacidad; no afirmar
+un SLA ni capacidad de producción para 20 socios. Quedan la migración,
+informe real de infraestructura y ensayo de restauración.
