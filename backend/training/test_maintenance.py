@@ -87,6 +87,11 @@ class BackupTests(SimpleTestCase):
             with patch("training.management.commands.apply_restore.subprocess.run",side_effect=results):
                 assert_offline(live)
 
+    def test_restore_guard_includes_individual_sync(self):
+        from training.management.commands.apply_restore import STOPPED
+        self.assertIn("arroyobeers-garmin-individual.timer",STOPPED)
+        self.assertIn("arroyobeers-garmin-individual.service",STOPPED)
+
     def test_apply_requires_confirmation(self):
         with self.assertRaises(CommandError):
             call_command("apply_restore", "any.sqlite3")

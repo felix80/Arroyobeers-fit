@@ -61,3 +61,27 @@ class AthleteTests(TestCase):
         self.assertEqual(context["session_feedback"][0]["actual_minutes"],57)
         self.assertEqual(context["session_feedback"][0]["rpe"],6)
         self.assertNotIn("private feedback",str(context))
+
+    def test_explicit_venues_and_modalities(self):
+        from training.local_coach import planning_inputs
+        p={"has_trainer":True,"daily_limits":{"0":60,"5":120},
+           "training_venues":{"0":"indoor","5":"outdoor"},"preferred_discipline":"mtb_marathon"}
+        r=self.client.patch("/api/profile/",p,format="json")
+        self.assertEqual(r.status_code,200,r.data)
+        self.assertEqual(r.json()["training_venues"],p["training_venues"])
+        self.assertEqual(r.json()["preferred_discipline"],"mtb_marathon")
+        self.assertEqual(self.client.patch("/api/profile/",{"has_trainer":False},format="json").status_code,400)
+        self.assertEqual(self.client.patch("/api/profile/",{"training_venues":{"3":"unknown"}},format="json").status_code,400)
+        self.assertEqual(self.client.patch("/api/profile/",{"goals":"Más continuidad"},format="json").json()["training_venues"],p["training_venues"])
+        for i,disc in enumerate(("mtb","mtb_xco","mtb_marathon","gran_fondo","indoor","road")):
+            body={"title":"Test","date":str(self.today+timedelta(days=i+1)),"discipline":disc,"priority":"B"}
+            r=self.client.post("/api/competitions/",body,format="json")
+            self.assertEqual(r.status_code,201,r.data)
+            self.assertEqual(r.json()["discipline"],disc)
+        snapshot,planning,_,report,_=planning_inputs(self.a,self.today)
+        self.assertEqual(snapshot["profile"]["training_venues"],p["training_venues"])
+        self.assertEqual([e["discipline"] for e in planning["events"]],["mtb_other","mtb_xco","mtb_marathon","road","indoor","road"])
+        self.assertEqual(len(report["phase5_summary_only"]["events"]),6)
+        self.client.force_authenticate(self.b)
+        self.assertIsNone(self.client.get("/api/profile/").json()["training_venues"])
+        self.assertEqual(self.client.get("/api/competitions/").json(),[])

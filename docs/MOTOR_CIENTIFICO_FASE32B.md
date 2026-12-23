@@ -1,0 +1,11 @@
+# Fase 32B — borrador semanal supervisado
+Mismo núcleo v0.28.0 y planificador nativo, sin generador anterior ni fallback. Rama de integración únicamente.
+
+- Preparación de revisión autenticada: POST /api/local-coach/ {"action":"prepare_draft"}. Lista de 14–20 fechas cerradas (dos semanas calendario y últimos 14 días), recuentos y duración, disponibilidad, calendario próximo, competiciones y sensaciones actuales. Nunca infiere descansos de un día sin registros.
+- Vista previa: POST con action=preview_draft, ticket firmado y fechas explícitamente confirmadas, revisión de calendario, esfuerzos, carga y ausencia de síntomas declarada por el titular. Ticket efímero (15 min), vinculado a cuenta, día y HMAC de datos de entrada y sesiones existentes. Cambios en esos datos invalidan revisión; no persistencia del ticket, la declaración ni el borrador. Respuestas sin caché. El cliente no aporta calibraciones, snapshots, sesiones ni identidad.
+- El planificador nativo decide todos los bloqueos; si los supera, únicamente devuelve fecha, duración y descripción de borradores suaves sin objetivos numéricos. La declaración del ciclista no equivale a verificación independiente del dispositivo, diagnóstico, autorización de ejercicio ni plan validado. Sin exportación, guardado ni prescripción automática. Competiciones cercanas quedan bloqueadas hasta revisión específica. No se permite aumentar carga por resultados.
+- Interfaz Android: lista individual sin selecciones iniciales, cuatro confirmaciones, botón de consulta que se activa únicamente tras todas. No hay guardado desde el entrenador.
+- No se ha implementado la adaptación de planes previos: requiere conservar una versión revisada e inmutable del plan anterior, sus vínculos y resultados. No se debe fabricar esa evidencia a partir de sesiones editables. Sigue pendiente integrar recuperación Garmin, adaptación, archivo, aprendizaje y protocolo prospectivo conforme a fase 31 y 32A.
+- CI #66: backend correcto, flutter analyze y 20 pruebas Flutter correctas. APK no generada por HTTP 429 de Maven Central al descargar Kotlin; no es error de código detectado. Nuevo CI pendiente para estos cambios.
+
+- Validación local: 118 pruebas Django correctas, check y makemigrations sin cambios. Nuevas pruebas Flutter pendientes de ejecución en CI.

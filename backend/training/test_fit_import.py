@@ -28,8 +28,8 @@ def sample_fit(*, sport=2, power=True, multisession=False, file_type=4, seconds=
         data += definition(2,20,[(253,4,0x86),(7,2,0x84),(3,1,2)])
         for i,(w,hr) in enumerate(zip(records,hr_records)):
             data += bytes([2])+struct.pack("<IHB",start+i,w,hr)
-    fields=[(2,4,0x86),(5,1,0),(6,1,0),(8,4,0x86),(9,4,0x86),(22,2,0x84),(16,1,2),(18,1,2)]
-    values=struct.pack("<IBBIIHBB",start,sport,0,seconds*1000,2500000,420,145,85)
+    fields=[(2,4,0x86),(5,1,0),(6,1,0),(7,4,0x86),(8,4,0x86),(9,4,0x86),(22,2,0x84),(16,1,2),(18,1,2)]
+    values=struct.pack("<IBBIIIHBB",start,sport,0,seconds*1000,seconds*1000,2500000,420,145,85)
     if power:
         fields += [(20,2,0x84),(34,2,0x84)]
         values += struct.pack("<HH",190,230)

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Groups the loaded history, including pages appended by the parent.
 class ActivityHistory extends StatelessWidget {
-  const ActivityHistory({super.key, required this.entries});
+  const ActivityHistory({super.key, required this.entries,this.onSensors});
+  final void Function(Map)? onSensors;
   final List<dynamic> entries;
 
   static const _months = [
@@ -74,7 +75,7 @@ class ActivityHistory extends StatelessWidget {
           subtitle: Text(_formattedDate(row)),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [Text(_details(row))],
+          children: [Text(_details(row)),if(row["source"]=="garmin"&&onSensors!=null)TextButton(onPressed:()=>onSensors!(row),child:const Text("Revisar sensores"))],
         ),
       ));
     }

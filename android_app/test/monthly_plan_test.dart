@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:ciclismo_ia/main.dart';
+import 'package:ciclismo_ia/fit_integrity.dart';
 import 'package:ciclismo_ia/session.dart';
 import 'package:ciclismo_ia/calendar.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,19 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main(){
+  testWidgets('Un día de enero visible en diciembre abre el mes de su entrenamiento',(tester)async{
+    int delta=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(child:MonthlyPlan(
+      anchor:DateTime(2026,12),workouts:const [{'id':1,'date':'2027-01-03'}],
+      onMove:(n)=>delta=n,busy:false,buildWorkout:(_)=>const Text('Enero'),
+    )))));
+    final day=find.byKey(const ValueKey('calendar-day-2027-01-03'));
+    expect(find.descendant(of:day,matching:find.byIcon(Icons.circle)),findsOneWidget);
+    expect(find.text('Enero'),findsNothing);
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    expect(delta,1);
+  });
   testWidgets('Plan: mes, edición, FIT sin pasos confirmado, borrado y menú de competiciones',(tester)async{
     tester.view.physicalSize=const Size(480,1100);
     tester.view.devicePixelRatio=1;
@@ -49,7 +63,11 @@ void main(){
       }
       if(path=='/api/workouts/1/fit/'){
         expect(rows.first['steps'],[{'seconds':3600,'target':'open','intensity':'active','low':null,'high':null}]);
-        return http.Response.bytes([14,0,0,0,0,0,0,0,46,70,73,84,0,0],200,headers:{'content-disposition':'attachment; filename="20261219-abcdef12.fit"'});
+        final header=[14,32,0,0,1,0,0,0,46,70,73,84];
+        final hCrc=fitCrc(header);
+        final body=[...header,hCrc&255,hCrc>>8,0];
+        final crc=fitCrc(body);
+        return http.Response.bytes([...body,crc&255,crc>>8],200,headers:{'content-disposition':'attachment; filename="20261219-abcdef12.fit"'});
       }
       if(path=='/api/workouts/1/'&&request.method=='DELETE'){
         rows.removeAt(0);deleted=true;return http.Response('',204);
@@ -67,7 +85,7 @@ void main(){
     await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
     expect(find.text('Hola, rider'),findsOneWidget);
-    await tester.tap(find.text('Plan'));
+    await tester.tap(find.text('Calendario'));
     await tester.pumpAndSettle();
     expect(find.text('Salida prevista'),findsOneWidget);
     expect(find.text('Sesión del mes siguiente'),findsNothing);

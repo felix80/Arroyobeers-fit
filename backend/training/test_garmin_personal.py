@@ -116,3 +116,24 @@ class GarminTests(TestCase):
         with patch("training.garmin_personal.timezone.localdate",return_value=date(2026,12,19)):
             self.assertEqual(sync(c,self.a,days=None)["imported"],1)
         self.assertEqual(sync(c,self.a,days=None)["existing"],1)
+
+    def test_download_gone_or_invalid_does_not_stop_next_id(self):
+        from training.garmin_personal import GarminHTTPError,GarminFileError
+        c=FakeGarmin([{"activityId":i} for i in (1,2,3)],self.raw)
+        def download(i):
+            if i=="1":raise GarminHTTPError(404)
+            if i=="2":raise GarminFileError("invalid")
+            return self.raw
+        c.download=download
+        r=sync(c,self.a,14)
+        self.assertEqual(r["skipped"],2)
+        self.assertEqual(r["imported"],1)
+        self.assertEqual(Activity.objects.get(user=self.a).garmin_activity_id,"3")
+
+    def test_retry_after_parsing(self):
+        from training.garmin_personal import retry_after_seconds
+        from datetime import datetime,timezone
+        self.assertEqual(retry_after_seconds("120"),120)
+        self.assertEqual(retry_after_seconds("999999999999"),86401)
+        self.assertEqual(retry_after_seconds("Thu, 01 Jan 2026 00:01:00 GMT",datetime(2026,1,1,tzinfo=timezone.utc)),61)
+        self.assertIsNone(retry_after_seconds("arbitrary"))

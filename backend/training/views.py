@@ -16,7 +16,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.permissions import AllowAny
 from .authentication import expired
-from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing
+from .models import Profile,Activity,Workout,Event,Reference,FTPRecord,HRThresholdRecord,Competition,SeasonBlock,CoachNote,Wellbeing,MemberIdentity
 from .serializers import ProfileSerializer,ActivitySerializer,WorkoutSerializer,EventSerializer,ReferenceSerializer,FTPRecordSerializer,HRThresholdSerializer,CompetitionSerializer,SeasonBlockSerializer,CoachNoteSerializer
 from .metrics import performance
 from .analytics import advanced_analytics, recent_overview, observed_records
@@ -86,6 +86,9 @@ def change_password(request):
 @api_view(["GET","POST"])
 def garmin_history(request):
     from django.conf import settings
+    if settings.GARMIN_INDIVIDUAL_ENABLED:
+        from .garmin_individual_api import history_response
+        return history_response(request)
     from .garmin_personal import load_config, GarminError
     from .garmin_queue import GarminQueue
     if settings.DEBUG or request.user.is_superuser or request.user.username=="demo":
@@ -124,7 +127,7 @@ def dashboard(request):
     next_workout=Workout.objects.filter(user=request.user,date__gte=today,completed=False).first()
     records=wellbeing_rows(request.user,today,28)
     return Response({
-        "username":request.user.username,"profile":ProfileSerializer(p).data,
+        "username":request.user.username,"nickname":MemberIdentity.objects.filter(user=request.user).values_list("nickname",flat=True).first() or "", "profile":ProfileSerializer(p).data,
         "week":{**overview["current"],"period_days":7},"overview":overview,
         "wellbeing":{"today":str(today),"records":records},
         "training_focus":training_focus(request.user,p,today,include_titles=True),
@@ -173,6 +176,22 @@ class SeasonBlocks(OwnedViewSet):
 class Competitions(OwnedViewSet):
     serializer_class=CompetitionSerializer
 
+    @action(detail=True,methods=["get","post"],url_path="preparation")
+    def preparation(self,request,pk=None):
+        from cycling_competition.route import RouteError
+        from .competition_preparation import content,change,route_cues
+        c=self.get_object()
+        try:
+            data=(content(c,timezone.localdate()) if request.method=="GET"
+                  else change(c,request.user,timezone.localdate(),request.data))
+            data["route_cues"]=route_cues(data["route"])
+            return Response(data,headers={"Cache-Control":"no-store"})
+        except Competition.DoesNotExist:
+            return Response({"detail":"Competición no disponible."},status=404)
+        except (RouteError,ValueError,TypeError,OverflowError):
+            return Response({"detail":"Revisa el GPX (un único track UTF-8 de hasta 2 MB), la fecha y los datos del escenario o resultado."},status=400)
+
+
 class Activities(OwnedViewSet):
     serializer_class=ActivitySerializer
 
@@ -189,6 +208,18 @@ class Activities(OwnedViewSet):
         rows=list(self.get_queryset().defer("power_summary","heart_rate_summary")[offset:offset+51])
         return Response({"activities":self.get_serializer(rows[:50],many=True).data,
                          "next_offset":offset+50 if len(rows)>50 else None})
+
+    @action(detail=True,methods=["get","post"],url_path="sensor-review")
+    def sensor_review(self,request,pk=None):
+        from .garmin_review import evidence,confirm
+        activity=self.get_object()
+        if activity.source!="garmin" or request.user.username.lower()=="demo" or not request.is_secure():
+            return Response({"status":"unavailable"},status=409)
+        try:
+            data=evidence(activity)[0] if request.method=="GET" else confirm(activity,request.data)
+            return Response(data,headers={"Cache-Control":"private, no-store"})
+        except (ValueError,OSError,KeyError,TypeError):
+            return Response({"status":"review_unavailable"},status=409)
 
     @action(detail=False,methods=["post"],url_path="import-fit",parser_classes=[MultiPartParser])
     def import_fit(self,request):
@@ -220,8 +251,36 @@ class Activities(OwnedViewSet):
 class Workouts(OwnedViewSet):
     serializer_class=WorkoutSerializer
 
+    @transaction.atomic
+    def create(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().create(request,*args,**kwargs)
+
+    @transaction.atomic
+    def update(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().update(request,*args,**kwargs)
+
+    @transaction.atomic
+    def destroy(self,request,*args,**kwargs):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        return super().destroy(request,*args,**kwargs)
+
     def get_queryset(self):
         return super().get_queryset().select_related("linked_activity")
+
+    @action(detail=True,methods=["get"],url_path="link-candidates")
+    def link_candidates(self,request,pk=None):
+        workout=self.get_object()
+        # A same-day summary is only a possible match, not interval compliance.
+        from django.db.models import Q
+        rows=Activity.objects.filter(user=request.user,date=workout.date,date__lte=timezone.localdate()).exclude(source="demo")
+        rows=rows.filter(Q(planned_workout__isnull=True)|Q(planned_workout=workout))
+        rows=list(rows.order_by("id").only("id","title","date","minutes","source")[:51])
+        return Response({"activities":[{"id":a.id,"title":a.title,"minutes":a.minutes,"source":a.source,
+            "difference_minutes":abs(a.minutes-workout.minutes),"linked":a.pk==workout.linked_activity_id}
+            for a in sorted(rows[:50],key=lambda a:(abs(a.minutes-workout.minutes),a.pk))],
+            "truncated":len(rows)>50,"automatic_link":False},headers={"Cache-Control":"private, no-store"})
 
     @action(detail=True,methods=["post"],url_path="link-activity")
     def link_activity(self,request,pk=None):
@@ -235,7 +294,7 @@ class Workouts(OwnedViewSet):
             with transaction.atomic():
                 workout=Workout.objects.select_for_update().get(pk=workout.pk,user=request.user)
                 if key is not None:
-                    activity=Activity.objects.select_for_update().filter(pk=key,user=request.user,date=workout.date,date__lte=timezone.localdate()).first()
+                    activity=Activity.objects.select_for_update().filter(pk=key,user=request.user,date=workout.date,date__lte=timezone.localdate()).exclude(source="demo").first()
                     if not activity:
                         return Response({"detail":"No hay actividad propia de esa fecha."},status=400)
                     if Workout.objects.filter(linked_activity=activity).exclude(pk=workout.pk).exists():
@@ -303,27 +362,125 @@ def coach_context(request):
 
 @api_view(["GET","POST"])
 def local_coach(request):
-    """Preview and recheck a deterministic plan; no AI API or automatic writes."""
-    from .local_coach import create_proposal, profile_setup
+    """Single scientific coach; no old generator or automatic writes."""
+    from .local_coach import scientific_report, profile_setup, planning_review, prepare_draft, preview_draft, StaleDraftReview
+    from cycling_engine import InputError
     if request.method=="GET":
         return Response(profile_setup(Profile.objects.filter(user=request.user).first()))
     body=request.data
+    if isinstance(body,dict) and body.get("action") in ("training_followup","review_training_steps"):
+        from .followup import report,review_steps
+        try:
+            if body["action"]=="training_followup":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=report(request.user,timezone.localdate())
+            else:
+                result=review_steps(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión no válida o caducada. Vuelve a abrir el seguimiento."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("learning_status","grant_learning","revoke_learning","record_learning_duration"):
+        from .learning_review import change
+        import sqlite3
+        try:
+            return Response(change(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except (InputError,OSError,ValueError,sqlite3.Error):
+            return Response({"detail":"Comprueba la autorización, fecha cerrada y almacenamiento de aprendizaje."},status=400)
+    if isinstance(body,dict) and body=={"action":"review_plan"}:
+        return Response(planning_review(request.user,timezone.localdate()))
+    if isinstance(body,dict) and body.get("action") in ("prepare_draft","preview_draft"):
+        try:
+            if body["action"]=="prepare_draft":
+                if set(body)!={"action"}:raise InputError("Solicitud no válida")
+                result=prepare_draft(request.user,timezone.localdate())
+            else:
+                result=preview_draft(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"La revisión ha caducado o los datos han cambiado. Vuelve a abrir la lista."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("prepare_baseline","confirm_baseline","prepare_adaptation","preview_adaptation"):
+        from .adaptive_coach import prepare_baseline,confirm_baseline,prepare_adaptation,preview_adaptation
+        try:
+            action=body["action"];today=timezone.localdate()
+            if action in ("prepare_baseline","prepare_adaptation"):
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=(prepare_baseline if action=="prepare_baseline" else prepare_adaptation)(request.user,today)
+            else:
+                result=(confirm_baseline if action=="confirm_baseline" else preview_adaptation)(request.user,today,body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Revisión caducada, modificada o ya archivada. Vuelve a abrir la revisión."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones no válidos; revisa el perfil y el historial."},status=400)
+    if isinstance(body,dict) and body.get("action")=="accept_scientific_draft":
+        from .scientific_acceptance import accept_scientific_draft
+        try:
+            return Response(accept_scientific_draft(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"La oferta ha cambiado, caducado o tiene conflictos. Vuelve a revisar el calendario."},status=409)
+        except InputError:
+            return Response({"detail":"Oferta o confirmación no válida."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("prepare_daily","preview_daily"):
+        from .daily_adaptation import prepare_daily,preview_daily
+        try:
+            if body["action"]=="prepare_daily":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=prepare_daily(request.user,timezone.localdate())
+            else:result=preview_daily(request.user,timezone.localdate(),body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Revisión diaria caducada o datos modificados."},status=409)
+        except InputError:
+            return Response({"detail":"Datos o confirmaciones de revisión diaria no válidos."},status=400)
+    if isinstance(body,dict) and body.get("action")=="accept_daily":
+        from .daily_acceptance import accept_daily
+        try:
+            return Response(accept_daily(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except StaleDraftReview:
+            return Response({"detail":"Adaptación caducada, modificada o ya aceptada."},status=409)
+        except InputError:
+            return Response({"detail":"Confirmación diaria no válida."},status=400)
+    if isinstance(body,dict) and body.get("action")=="daily_joint_review":
+        from .daily_review import daily_review
+        if set(body) not in ({"action"},{"action","comparable_device_context_reviewed"}) or type(body.get("comparable_device_context_reviewed",False)) is not bool:
+            return Response({"detail":"Solicitud no válida."},status=400)
+        try:
+            return Response(daily_review(request.user,timezone.localdate(),comparable_device_context_reviewed=body.get("comparable_device_context_reviewed",False)),headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión no válida."},status=400)
+    if isinstance(body,dict) and body.get("action") in ("interruption_status","pause_training","start_return","finish_return"):
+        from .interruption import change
+        try:
+            return Response(change(request.user,timezone.localdate(),body),headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisa el estado, los límites y las confirmaciones de vuelta."},status=400,headers={"Cache-Control":"no-store"})
+    if isinstance(body,dict) and body.get("action") in ("recovery_status","grant_recovery","revoke_recovery"):
+        from django.conf import settings
+        if settings.GARMIN_INDIVIDUAL_ENABLED:
+            from .garmin_individual_api import permitted
+            if not permitted(request):return Response({"status":"unavailable"},status=503)
+        from .garmin_wellness import recovery_status,grant_recovery,revoke_recovery
+        try:
+            if body["action"]=="recovery_status":
+                if set(body)!={"action"}:raise InputError("Solicitud inválida")
+                result=recovery_status(request.user,timezone.localdate())
+            elif body["action"]=="grant_recovery":
+                result=grant_recovery(request.user,timezone.localdate(),body)
+            else:
+                result=revoke_recovery(request.user,body)
+            return Response(result,headers={"Cache-Control":"no-store"})
+        except InputError:
+            return Response({"detail":"Revisión o consentimiento de recuperación no válido."},status=400)
     keys={"history_confirmed","ready","confirm"}
-    if (not isinstance(body,dict) or set(body) not in (keys,keys|{"plan"})
-            or any(type(body.get(k)) is not bool for k in keys)
-            or ("plan" in body)!=body["confirm"]):
-        return Response({"detail":"Indica confirmación de historial, disponibilidad para entrenar y si deseas guardar."},status=400)
-    today=timezone.localdate()
-    if not body["confirm"]:
-        return Response(create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"]))
-    with transaction.atomic():
-        # Re-evaluate the exact proposed sessions against current data before saving.
-        from django.contrib.auth import get_user_model
-        get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        fresh=create_proposal(request.user,today,history_confirmed=body["history_confirmed"],ready=body["ready"])
-        if fresh["status"]!="preview" or body["plan"]!=fresh["plan"]:
-            return Response({"detail":"La propuesta ya no coincide con los datos actuales. Regenera antes de guardar."},status=409)
-        return Response(accept_plan(request.user,parse_plan(fresh["plan"],today)))
+    if not isinstance(body,dict) or set(body) not in (set(),keys,keys|{"plan"}):
+        return Response({"detail":"Solicitud de análisis no válida."},status=400)
+    if body and any(type(body.get(k)) is not bool for k in keys):
+        return Response({"detail":"Confirmaciones no válidas."},status=400)
+    if body.get("confirm") is True or "plan" in body:
+        return Response({"detail":"El guardado está desactivado; la consulta de borradores exige una revisión individual."},status=409)
+    return Response(scientific_report(request.user,timezone.localdate()))
 
 
 @api_view(["POST"])

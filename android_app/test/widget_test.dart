@@ -35,8 +35,15 @@ void main(){
   await tester.pumpAndSettle();
   expect(find.textContaining('MODO DEMO'),findsOneWidget);
   expect(find.text('Hola, Ciclista demo'),findsOneWidget);
+  expect(find.text('Próxima sesión'),findsOneWidget);
+  expect(find.text('Ver calendario'),findsOneWidget);
+  final nav=tester.widget<NavigationBar>(find.byType(NavigationBar));
+  expect(nav.destinations.cast<NavigationDestination>().map((d)=>d.label).toList(),
+    ['Inicio','Entrenador','Actividad','Calendario','Club']);
   await tester.ensureVisible(find.text('Ver rendimiento'));
-  await tester.tap(find.text('Ver rendimiento'));
+  await tester.pumpAndSettle();
+  expect(find.text('Ver rendimiento').hitTestable(),findsOneWidget);
+  await tester.tap(find.text('Ver rendimiento').hitTestable());
   await tester.pumpAndSettle();
   expect(find.text('Rendimiento'),findsOneWidget);
   expect(find.text('30 días'),findsOneWidget);
@@ -54,7 +61,7 @@ void main(){
   expect(find.text('Importar FIT'),findsNothing);
   expect(find.text('Añadir'),findsNothing);
   expect(tester.widget<FilledButton>(find.byKey(const ValueKey('update-garmin-history'))).onPressed,isNull);
-  await tester.tap(find.text('Plan'));
+  await tester.tap(find.text('Calendario'));
   await tester.pumpAndSettle();
   expect(find.text('Rodillo (ejemplo)'),findsOneWidget);
   expect(find.text('Calendario de entrenamiento'),findsOneWidget);
@@ -89,8 +96,8 @@ void main(){
   await tester.tap(find.text('Entrenador'));
   await tester.pumpAndSettle();
   expect(tester.takeException(),isNull);
-  expect(find.text('Planificar la próxima semana'),findsOneWidget);
-  expect(find.textContaining('la demostración no genera planes'),findsOneWidget);
+  expect(find.text('Análisis científico de entrenamiento'),findsOneWidget);
+  expect(find.textContaining('Disponible con tu cuenta real'),findsOneWidget);
   expect(find.text('Preparar contexto'),findsNothing);
   await tester.tap(find.byTooltip('Mi cuenta'));
   await tester.pumpAndSettle();

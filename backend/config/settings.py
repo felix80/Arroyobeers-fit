@@ -3,6 +3,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
+GARMIN_RECOVERY_ENABLED = os.getenv("DJANGO_GARMIN_RECOVERY_ENABLED", "0") == "1"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if DEBUG: SECRET_KEY = "local-development-only-do-not-deploy"
@@ -43,3 +44,15 @@ if PUBLIC_API_ONLY:
     REST_FRAMEWORK["NUM_PROXIES"] = 1
     DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
     FILE_UPLOAD_PERMISSIONS = 0o600
+
+# Research capture is deliberately disabled in existing deployments.
+SCIENTIFIC_LEARNING_ENABLED = os.getenv("DJANGO_SCIENTIFIC_LEARNING_ENABLED","0") == "1"
+SCIENTIFIC_LEARNING_ARCHIVE_ROOT = os.getenv("DJANGO_SCIENTIFIC_LEARNING_ARCHIVE_ROOT","")
+SCIENTIFIC_LEARNING_ANCHOR_ROOT = os.getenv("DJANGO_SCIENTIFIC_LEARNING_ANCHOR_ROOT","")
+
+# Individual Garmin vault; the legacy worker remains unchanged until migration.
+GARMIN_INDIVIDUAL_ENABLED = os.getenv("DJANGO_GARMIN_INDIVIDUAL_ENABLED","0") == "1"
+GARMIN_INDIVIDUAL_ROOT = os.getenv("DJANGO_GARMIN_INDIVIDUAL_ROOT","")
+GARMIN_INDIVIDUAL_KEY_FILE = os.getenv("DJANGO_GARMIN_INDIVIDUAL_KEY_FILE","")
+
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["garmin_individual"] = "30/min"
