@@ -6,11 +6,11 @@ antes de decidir cualquier ajuste para aproximadamente 20 socios.
 | Alcance | Entrega técnica | Evidencia aún necesaria |
 |---|---|---|
 | Rendimiento | Carga anticipada del FTP fechado por listado; asistencia de eventos agregada; no cargar resúmenes grandes que no se devuelven | Medido ensayo ARM aislado; pendiente red y carga real representativa |
-| Consultas y almacenamiento | Índices compuestos usuario/fecha/ID de actividad y entrenamiento (0023, aditiva) | Migración comprobada con copia real y verificación de índices |
+| Consultas y almacenamiento | Índices compuestos usuario/fecha/ID de actividad y entrenamiento (0023, aditiva) | Instalación 0023 e índices verificados en la Pi |
 | Colas y concurrencia | Lectura agrupada de propietarios activos; se conservan bloqueo global, bloqueo por cuenta, prioridad de cancelación, lotes y reintentos | Ensayo sintético ARM superado; proveedor y autorización reales pendientes |
 | Seguridad | Autenticación y aislamiento en cada respuesta sintética; no-store también en rechazos de tamaño/longitud; sin nuevos endpoints públicos | Revisar TLS real y seguridad integral en fases 176–180 |
-| Copias y restauración | Límite de tiempo para la copia SQLite; comprobación exacta de migraciones al restaurar; ensayo temporal no destructivo | Verificar copia de esquema actual en dispositivo; copia externa cifrada pendiente |
-| Monitorización y hardware | Informe local agregado de RAM, temperatura, disco, unidades, cola, páginas e índices; ensayo HTTP concurrente aislado | Medidas ARM obtenidas; informe y restauración en instalación pendientes |
+| Copias y restauración | Límite de tiempo para la copia SQLite; comprobación exacta de migraciones al restaurar; ensayo temporal no destructivo | Copia y ensayo de esquema actual verificados; copia externa cifrada pendiente |
+| Monitorización y hardware | Informe local agregado de RAM, temperatura, disco, unidades, cola, páginas e índices; ensayo HTTP concurrente aislado | Medidas ARM e informe obtenidos; diagnóstico de cola real pendiente |
 
 ## Ensayo reproducible sin la base real
 
@@ -96,5 +96,24 @@ en ráfagas (20 respuestas en 10.603 s, 204496 B máximo por respuesta).
 La latencia en Internet, el coste de los FIT reales, los informes científicos
 y una carga mixta sostenida no están medidos. Registrar la latencia observada
 en piloto y reevaluar antes de considerar un aumento de capacidad; no afirmar
-un SLA ni capacidad de producción para 20 socios. Quedan la migración,
-informe real de infraestructura y ensayo de restauración.
+un SLA ni capacidad de producción para 20 socios. Migración, informe real y ensayo de restauración completados según acta siguiente.
+
+## Instalación controlada del 23-12-2026
+
+El titular confirmó instalación del SHA dd1ad2b8, versión 0.60.0, salud
+local, ambas comprobaciones de índices correctas y reactivación de API,
+temporizador Garmin individual y temporizador de backup. La nueva copia
+automática (única) superó integridad, esquema exacto y revocación de
+sesiones en copia temporal; el ensayo duró 1.595 s y retiró la copia
+temporal. La base activa no fue reemplazada. Recursos observados: 610 MiB
+de RAM disponibles, 54.2 °C, más de 10 GB libres. Son medidas puntuales,
+no garantía térmica o de carga sostenida.
+
+Incidencia a aclarar: el informe local indicó `garmin_queue.available=false`.
+Puede significar función deshabilitada, almacén no disponible o fallo de
+lectura; no permite afirmar que la cola esté vacía ni que haya fallado la
+sincronización. El temporizador activo tampoco lo demuestra. Diagnosticar
+sin imprimir secretos, tocar el almacén, ejecutar sincronización forzada o
+cambiar consentimientos. La validación prospectiva, TLS real, copia
+externa cifrada y autorización de socios siguen pendientes. La revisión de
+interfaz solicitada por el titular se realizará en 0.9x antes de 1.0.
