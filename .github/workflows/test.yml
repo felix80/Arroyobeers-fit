@@ -25,6 +25,7 @@ jobs:
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test
+      - run: python manage.py trial_infrastructure --synthetic-only
       - run: python -m unittest discover -s ../deploy/raspberry -p test_duckdns.py
   android:
     runs-on: ubuntu-latest
