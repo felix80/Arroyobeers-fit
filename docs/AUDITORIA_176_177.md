@@ -47,3 +47,22 @@ No se publicará una etiqueta 1.0 antes de cerrar las correcciones autorizadas
 y obtener la aprobación del titular. El diagnóstico de la cola de la 0.60.0
 indicó unavailable; comprobar su motivo antes de considerar aceptada esa
 parte de infraestructura.
+
+## Evidencia CI y verificación de configuración efectiva (23-12-2026)
+
+Candidata técnica `db900b93904896c42c5080fb99a882722fa3ff92`, run
+51406430312: backend y Android completados correctamente, 471 pruebas Django,
+4 pruebas de despliegue, 80/80 peticiones sintéticas con aislamiento; análisis
+Flutter, pruebas y APK debug completados. El check de despliegue con entorno
+sintético informó W005 (HSTS de subdominios) y W021 (preload), sin errores:
+no se activan automáticamente ni se equipara el check al TLS del equipo real.
+
+El diagnóstico 0.60.0 ejecutado con una selección incompleta de EnvironmentFiles
+indicó función deshabilitada. El titular comprobó que las unidades instaladas
+poseen archivos de entorno adicionales (cuatro en API y tres en trabajador) y
+configuraciones drop-in; por tanto, ese diagnóstico no demuestra que la función
+esté deshabilitada en el proceso real. No se recrean claves ni se modifican
+consentimientos. La comprobación previa a la 0.90.0 debe reproducir los
+EnvironmentFiles de cada unidad instalada, exigir lectura del almacén y de la
+cola, y abortar antes del corte si falla. La aceptación física y el piloto real
+siguen pendientes.
