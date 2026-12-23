@@ -31,6 +31,8 @@ class CyclingApp extends StatelessWidget {
   @override Widget build(BuildContext context) => MaterialApp(
     title: 'Arroyobeers-fit', debugShowCheckedModeBanner: false,
     theme: clubTheme(),
+    darkTheme: clubTheme(brightness: Brightness.dark),
+    themeMode: ThemeMode.system,
     home: const ClubHome(),
   );
 }
