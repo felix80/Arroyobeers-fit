@@ -163,5 +163,8 @@ contraste de controles y gráficos, perfil privado con foto validada en servidor
 integración Garmin y desafíos sin cambios en autorización ni privacidad, y manual
 actualizado. Se prueban navegación offline en ambos temas y regresiones de perfil,
 Garmin, retos y rendimiento. Sin migraciones ni requisitos nuevos. Ver
-INTERFAZ_156_165.md. La candidata requiere CI de su commit exacto y prueba física
-en Android; no se declara cerrada ni se adelanta la infraestructura 166–175.
+INTERFAZ_156_165.md. CI del commit de la candidata 91ec87b2 completado; instalación
+en Raspberry confirmada por el titular el 23-12-2026 (copia, verificación Django,
+versión y salud local; tres unidades activas). Pendiente comprobación física en
+Android y confirmación visual; no se declara cerrada ni se adelanta la infraestructura
+166–175.

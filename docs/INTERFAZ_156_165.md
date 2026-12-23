@@ -33,7 +33,10 @@ nuevos permisos, modelos de rendimiento ni automatización de decisiones.
    alguna comprobación. La interfaz no valida la eficacia del motor científico ni
    autoriza incorporar otros socios.
 
-Las pruebas de automatización previas al etiquetado de candidata, en el commit
-8122b5b8560a40d338006233b6eb829477e68e34 (run 51355516240), completaron CI.
-El nuevo commit debe repetirlas por incluir el versionado y la cobertura explícita
-de la navegación en modo oscuro. El bloque siguiente es infraestructura 166–175.
+## Evidencia de la candidata
+
+- Código y APK: `91ec87b25c44979307393f1eb5d7c1ec4ee15ba7`. [CI 51361242325](https://github.com/felix80/Arroyobeers-fit/actions/runs/51361242325): backend (459 pruebas), DuckDNS (4 pruebas), análisis Flutter, pruebas de widgets en ambos temas y compilación APK debug correctos.
+- Raspberry Pi, 23-12-2026: el titular comunicó la salida de terminal de la actualización desde 0.39.0. Copia SQLite verificada, Django check y migrate --check correctos; versión 0.50.0 y respuesta local de salud OK tras reintento de arranque. API, temporizador Garmin individual y temporizador de copia activos. Se conservó la configuración y no se aplicaron migraciones. El primer intento se detuvo por estado residual failed del servicio Garmin legado; se comprobó ausencia de procesos y se limpió el estado sin iniciar el servicio. No se afirma un ensayo de carga ni una nueva sincronización Garmin real.
+- Pendiente: comprobación física de Android según el punto 2 y confirmación de la identidad visual provisional. La instalación no prueba eficacia científica ni autorización de socios. El bloque siguiente es infraestructura 166–175, una vez comprobada la interfaz.
+
+Este registro de entrega no modifica el código ni requiere reinstalar el APK o el servidor.
